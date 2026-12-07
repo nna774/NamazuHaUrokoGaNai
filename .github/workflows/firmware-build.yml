@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 本番3系統(esp32dev/adxl355/piezo)と、実センサ無しで通しの結合試験を再現する
+        # 本番3系統(esp32dev/adxl355/piezo)・展示機(lsm6dso)と、実センサ無しで通しの結合試験を再現する
         # fake-sensor系(WiFi/送信あり、秘密不要)。sensortest系(WiFi/送信なしのセンサ
         # 検証専用)・provisionやprobe系(secrets_provision.h・実機計測前提)は対象外
         # （docs/ci.mdのfirmware-buildの節参照）。
@@ -30,6 +30,7 @@ jobs:
         include:
           - env: esp32dev
           - env: adxl355
+          - env: lsm6dso
           - env: piezo
           - env: fake-sensor
           - env: fake-sensor-device2-profile

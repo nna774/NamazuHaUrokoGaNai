@@ -27,6 +27,8 @@
 #include "FakeSensor.h"
 #elif defined(NAMZ_SENSOR_ADXL355)
 #include "Adxl355.h"
+#elif defined(NAMZ_SENSOR_LSM6DSO)
+#include "Lsm6dso.h"
 #else
 #include "Iis3dhhc.h"
 #endif
@@ -40,7 +42,7 @@
 #include "config.h"
 
 static SPIClass gSpi(VSPI);
-// センサはビルド時に選ぶ（-DNAMZ_SENSOR_ADXL355）。CSが別ピンなので、比較のため
+// センサはビルド時に選ぶ（-DNAMZ_SENSOR_ADXL355 / -DNAMZ_SENSOR_LSM6DSO）。CSが別ピンなので、比較のため
 // 両方を同じバスにぶら下げたままファームだけ焼き分けてもよい。
 #ifdef NAMZ_SENSOR_FAKE
 // 実センサ無しでパイプラインだけ確認する結合試験用(FakeSensor.h参照)。
@@ -53,6 +55,10 @@ static FakeSensor gSensor;
 static constexpr int kPinCsSensor = kPinCsAdxl355;
 static constexpr const char* kSensorName = "ADXL355";
 static Adxl355 gSensor(gSpi, kPinCsSensor, kSpiClockHz);
+#elif defined(NAMZ_SENSOR_LSM6DSO)
+static constexpr int kPinCsSensor = kPinCsLsm6dso;
+static constexpr const char* kSensorName = "LSM6DSO";
+static Lsm6dso gSensor(gSpi, kPinCsSensor, kSpiClockHz);
 #else
 static constexpr int kPinCsSensor = kPinCsIis3dhhc;
 static constexpr const char* kSensorName = "IIS3DHHC";
@@ -849,6 +855,10 @@ void setup() {
   gSpi.begin(kPinSck, kPinMiso, kPinMosi, kPinCsSensor);
   if (!gSensor.begin()) {
     Serial.printf("[sensor] %s not found! (ID mismatch)\n", kSensorName);
+#ifdef NAMZ_SENSOR_LSM6DSO
+    // 0x6C 以外なら型番違い（旧品 LSM6DS0 は 0x68）か配線不良。
+    Serial.printf("[sensor] WHO_AM_I=0x%02X\n", gSensor.whoAmI());
+#endif
   } else {
     Serial.printf("[sensor] %s ready\n", kSensorName);
   }
