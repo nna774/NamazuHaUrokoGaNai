@@ -154,7 +154,7 @@ artificial を立てる）。
 - ワイヤヘッダが `sensor_type`・`sample_format`・`scale_mg_per_lsb` を運び、
   クラウド側 `lambda/common/wire.py` は**感度もビット幅もヘッダから読む**（16/32bitすら
   固定していない）。計測震度は gal ベースなのでスケールさえ正しければパイプラインは共通。
-- `config.h` の `SensorType` enum は `kSensorAdxl355=1`・`kSensorLsm6dso=2` を予約済み。
+- `config.h` の `SensorType` enum は `kSensorAdxl355=1`・`kSensorLsm6dso=2`（いずれもドライバ実装済み）。
   加速度センサではない非校正の生値センサ（ピエゾ等）は別帯域(`128〜`)を使う。
   ピエゾ実験機(device_id=3)で実装済み・稼働中
   （[docs/wire_format.md](wire_format.md#sensor_type-の帯域)参照）。
@@ -169,7 +169,7 @@ artificial を立てる）。
 |--------|----------|-----------|-----------|
 | ADXL345 / LIS3DH | 400〜1000円 | 220〜430 µg/√Hz | 震度3以上向け（小さい揺れは埋もれる） |
 | BMI160(6軸IMU) | 約300円 | 約180 µg/√Hz（実測要） | 上と同クラス。最安・割り切り多点用。I2C品が多い点に注意 |
-| LSM6DSO(6軸IMU) | 約2000円 | 70 µg/√Hz | **震度1以上向け**。安価な精度枠の本命。enum予約済み |
+| LSM6DSO(6軸IMU) | 約2000円 | 70 µg/√Hz | **震度1以上向け**。安価な精度枠の本命。ドライバ実装済み(`[env:lsm6dso]`) |
 | **IIS3DHHC（現行）** | 2420円 | 45 µg/√Hz | 震度1以上向け |
 | ADXL355 | 6600円 | 25 µg/√Hz | 体に感じない揺れまで。最優秀だが高い |
 
