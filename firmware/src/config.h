@@ -127,12 +127,6 @@ static constexpr uint32_t kNtpResyncSeconds = 3600;  // 1時間ごと
 // ppm級(1時間で数ms)なので通常この閾値には掛からない。
 static constexpr uint32_t kNtpStepThresholdSeconds = 5;
 
-// --- 送信途絶からの自己再起動 ---
-// WiFiに繋がっていて送るものがあるのに、この時間1本も送れなければ、退避してから
-// 自分で再起動する。WDTに掛からないまま沈黙し続ける状態からの脱出用。
-// WiFi未接続の間は数えない(再起動するとNTPが取れず測定が止まるため。docs/design.md)。
-static constexpr uint32_t kUplinkStallRestartSeconds = 600;
-
 // --- ビルド識別（docs/ota.md §2、pull型OTA）---
 // NAMZ_FW_VERSIONはget_fw_version.py(pre extra_script)がgitの短縮hashを注入する。
 // NAMZ_OTA_ENVは platformio.ini の各ハードウェアenv(esp32dev/adxl355)が定義する
