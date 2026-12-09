@@ -272,9 +272,19 @@ TlsMemPool導入と静的RAM削減を経て小さいスロット数で再挑戦�
 呼び出し側で指定できる）に縮め、最悪合計12秒(WDT20秒に対し8秒の余裕)にして
 ある。**DNS解決(`WiFi.hostByName()`)の締切は対象外のまま**——lwIP既定の
 タイムアウト(14秒)に丸投げで、ここが詰まってもこの対策では防げない既知の
-制限。レスポンスボディ読み取りには当初タイムアウトが無かったが、
+制限。**batch-uplink v3.4.3以前はハンドシェイクの3000msが効いていない**——
+`setHandshakeTimeout()`は秒を取るのにミリ秒をそのまま渡しており、実際の上限は
+50分だった。回線が詰まるとハンドシェイクのループから抜けずWDTで落ちる
+（[log/2026-12-09-handshake-timeout-unit-and-uplink-stall-restart.md](log/2026-12-09-handshake-timeout-unit-and-uplink-stall-restart.md)）。
+v3.4.4で修正済み（[nna774/batch-uplink#33](https://github.com/nna774/batch-uplink/pull/33)）。レスポンスボディ読み取りには当初タイムアウトが無かったが、
 `postBatch()`/`sendAlert()`はどちらもボディを読まないため実際には到達しない
 コードパスと判明し、対処不要と分かった。
+
+**送るものがあるのに10分間1本も送れなければ、`uploaderTask`が自分で再起動する**
+（`kUplinkStallRestartSeconds`）。WiFi再接続が戻らない等、WDTに餌をやりながら
+沈黙し続ける状態からの脱出用で、リモート再起動と同じ経路(spillへ退避してから
+`ESP.restart()`)を通るのでRAM上のバッチは失わない。リモート再起動の要求は
+バッチ送信の応答で届くため、送れない状態では外からは再起動させられない。
 
 **pull型OTA取得(`performPullOta()`)は、ブロッキングAPIに任せずWDTを自前で養う。**
 `HTTPUpdate`の`onProgress()`は4KBセクタの書き込みごとにしか呼ばれず、
