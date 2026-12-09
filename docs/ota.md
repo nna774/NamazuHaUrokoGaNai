@@ -198,6 +198,10 @@ ota/<env>/<version>.elf      # crash後のcoredumpシンボル解決用（firmwa
    TLSハンドシェイクは`setHandshakeTimeout(4)`で締める（既定120秒、
    [docs/log/2026-08-31-device2-ota-pull-wdt-panic.md](log/2026-08-31-device2-ota-pull-wdt-panic.md)）。
    接続5秒・レスポンスヘッダ5秒は`HTTPClient`の既定値のまま。
+   **実機で受け取る側として動かした初回(2026-12-09、device2の05300ab→4851e7f)は
+   失敗し続け、原因は未特定**。この取得コードを積んだ版(05300ab以降)の機体には、
+   直るまでOTAで配れないものとして扱う
+   （[docs/log/2026-12-09-ota-pull-own-loop-first-field-failure.md](log/2026-12-09-ota-pull-own-loop-first-field-failure.md)）。
 3. 成功なら`ESP.restart()`。失敗系は`resumeSamplingAfterOtaFailure()`で測定
    タイマー・WDT登録を復旧して測定続行し、1分のバックオフを置いて次回のバッチ
    送信時のチェックでリトライする（後述、実機で踏んだ不具合）。
