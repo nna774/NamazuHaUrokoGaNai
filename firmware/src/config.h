@@ -128,8 +128,9 @@ static constexpr uint32_t kNtpResyncSeconds = 3600;  // 1時間ごと
 static constexpr uint32_t kNtpStepThresholdSeconds = 5;
 
 // --- 送信途絶からの自己再起動 ---
-// 送るものがあるのにこの時間1本も送れなければ、退避してから自分で再起動する。
-// WiFi再接続が戻らない等、WDTに掛からないまま沈黙し続ける状態からの脱出用。
+// WiFiに繋がっていて送るものがあるのに、この時間1本も送れなければ、退避してから
+// 自分で再起動する。WDTに掛からないまま沈黙し続ける状態からの脱出用。
+// WiFi未接続の間は数えない(再起動するとNTPが取れず測定が止まるため。docs/design.md)。
 static constexpr uint32_t kUplinkStallRestartSeconds = 600;
 
 // --- ビルド識別（docs/ota.md §2、pull型OTA）---

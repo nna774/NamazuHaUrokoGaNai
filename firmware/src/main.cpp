@@ -725,7 +725,12 @@ static void uploaderTask(void*) {
     bool sent = gUploader->pump();
     gRtcPumpTrace.inFlight = false;
     esp_task_wdt_reset();
-    if (sent || gUploader->ramQueued() + gUploader->spillCount() == 0) {
+    // 途絶はWiFiに繋がっている間だけ数える。停電・回線断でAPに繋がらない時に
+    // 再起動すると、NTPが取れず未同期のまま測定が止まり、spillが残るので
+    // 10分ごとの再起動を繰り返す。再起動しなければ時計を走らせたまま測り続け、
+    // 回線復旧後にバックフィルできる。
+    if (sent || gUploader->ramQueued() + gUploader->spillCount() == 0 ||
+        WiFi.status() != WL_CONNECTED) {
       lastUplinkProgressMs = millis();
     }
 #ifdef NAMZ_TLS_ALLOC_PROBE
