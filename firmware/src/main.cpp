@@ -666,6 +666,7 @@ static void batchDrainTask(void*) {
 static void uploaderTask(void*) {
   esp_task_wdt_add(nullptr);
   uint32_t lastResync = 0;
+  uint32_t lastUplinkProgressMs = millis();
   bool restartRequested = false;  // サーバからのリモート再起動要求（docs/remote_restart.md）
 
   // このタスクは1周の中でネットワーク待ちを何度もする。DNS解決だけで最大15秒
@@ -727,9 +728,12 @@ static void uploaderTask(void*) {
     gRtcPumpTrace.wifiStatus = (int)WiFi.status();
     gRtcPumpTrace.spillCount = (uint32_t)gUploader->spillCount();
     gRtcPumpTrace.ramQueued = (uint32_t)gUploader->ramQueued();
-    gUploader->pump();
+    bool sent = gUploader->pump();
     gRtcPumpTrace.inFlight = false;
     esp_task_wdt_reset();
+    if (sent || gUploader->ramQueued() + gUploader->spillCount() == 0) {
+      lastUplinkProgressMs = millis();
+    }
 #ifdef NAMZ_TLS_ALLOC_PROBE
     tlsallocprobe::printIfChanged();
 #endif
@@ -766,6 +770,12 @@ static void uploaderTask(void*) {
     if (!restartRequested && gManualRebootConfirmed) {
       restartRequested = true;
       Serial.println("[uploader] manual reboot confirmed via button hold, flushing queue to spill");
+    }
+    // リモート再起動はバッチ送信の応答で届くため、送れない状態では自分で判断するしかない。
+    if (!restartRequested && millis() - lastUplinkProgressMs > kUplinkStallRestartSeconds * 1000UL) {
+      restartRequested = true;
+      Serial.printf("[uploader] no successful upload for %us, flushing queue to spill and restarting\n",
+                    (unsigned)kUplinkStallRestartSeconds);
     }
     if (restartRequested) {
       // gBatchQueueは通常batchDrainTaskが即座に吸い出すので既に空のはずだが、
