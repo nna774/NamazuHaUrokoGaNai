@@ -64,9 +64,13 @@ uptime 393秒の時点でheapも正常、spillも空。
 [PR#280](https://github.com/nna774/NamazuHaUrokoGaNai/pull/280)の送信途絶時の自己再起動は
 `uploaderTask`の中にあるので、`setup()`のこのハングには効かない。
 
-## 対策の案(未実装)
+## 対策
 
-- `drainToCloud()`の`setHandshakeTimeout(4000)`を秒(`4`)に直す。最優先。
+- `drainToCloud()`の`setHandshakeTimeout(4000)`を秒の`4`に直した(このPR)。OTAするまでは効かない。
+  1ファイルあたり最悪でも数秒〜十数秒で抜けるようになり、`totalBudgetMs`(30秒)もファイル間で効く。
+
+残りは未実装の案:
+
 - `setup()`の中で同期的に送るのをやめ、測定と`uploader`を起動した後の`uploaderTask`の中で、
   あるいは定期的に再試行する。今の作りだと、次の起動まで何週間もダンプが届かない。
 - それとは別に、`setup()`全体に上限を設ける(loopTaskをWDTに登録する、など)。
