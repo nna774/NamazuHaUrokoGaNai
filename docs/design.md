@@ -276,8 +276,7 @@ TlsMemPool導入と静的RAM削減を経て小さいスロット数で再挑戦�
 `setHandshakeTimeout()`は秒を取るのにミリ秒をそのまま渡しており、実際の上限は
 50分だった。回線が詰まるとハンドシェイクのループから抜けずWDTで落ちる
 （[log/2026-12-09-handshake-timeout-unit-and-uplink-stall-restart.md](log/2026-12-09-handshake-timeout-unit-and-uplink-stall-restart.md)）。
-修正は[nna774/batch-uplink#33](https://github.com/nna774/batch-uplink/pull/33)で、
-タグを打って版を上げるまでは効かない。レスポンスボディ読み取りには当初タイムアウトが無かったが、
+v3.4.4で修正済み（[nna774/batch-uplink#33](https://github.com/nna774/batch-uplink/pull/33)）。レスポンスボディ読み取りには当初タイムアウトが無かったが、
 `postBatch()`/`sendAlert()`はどちらもボディを読まないため実際には到達しない
 コードパスと判明し、対処不要と分かった。
 
