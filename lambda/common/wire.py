@@ -27,6 +27,7 @@ TRAILER_SENSOR_TEMP = 1
 # 温度の換算式はチップ依存なので、どのチップかの判定に使う（TLVのtypeとは無関係）。
 SENSOR_TYPE_IIS3DHHC = 0
 SENSOR_TYPE_ADXL355 = 1
+SENSOR_TYPE_LSM6DSO = 2
 # 加速度ではない・非校正の生値センサの帯（docs/wire_format.md「sensor_type の帯域」）。
 SENSOR_TYPE_PIEZO = 128
 # firmware FakeSensor::sensorType()。結合試験用のダミーセンサであることを示す
@@ -39,6 +40,7 @@ SENSOR_TYPE_FAKE = 255
 SENSOR_TYPE_NAMES = {
     SENSOR_TYPE_IIS3DHHC: "IIS3DHHC",
     SENSOR_TYPE_ADXL355: "ADXL355",
+    SENSOR_TYPE_LSM6DSO: "LSM6DSO",
     SENSOR_TYPE_PIEZO: "ピエゾ",
     SENSOR_TYPE_FAKE: "ダミー",
 }
@@ -102,6 +104,9 @@ def temp_c_for(sensor_type: int, raw: int | None) -> float | None:
     if sensor_type == SENSOR_TYPE_ADXL355:
         return adxl355_temp_c(raw)
     if sensor_type == SENSOR_TYPE_IIS3DHHC:
+        return iis3dhhc_temp_c(raw)
+    if sensor_type == SENSOR_TYPE_LSM6DSO:
+        # 符号付き16bit・256 LSB/℃・0=25℃で IIS3DHHC と同じ式（ST DS12140）。
         return iis3dhhc_temp_c(raw)
     return None
 

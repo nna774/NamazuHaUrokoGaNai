@@ -75,6 +75,7 @@ pinバージョンの単一の真実は`firmware/platformio.ini`のまま——�
 ビルドし、コンパイル・リンクが通ることを見る（実機書き込みはしない）。対象は
 
 - 本番3系統: `esp32dev`・`adxl355`・`piezo`
+- `lsm6dso`（展示機。実機投入前だがドライバの腐りを防ぐため常時ビルドする）
 - `fake-sensor`・`fake-sensor-device2-profile`（実センサ無しでWiFi接続〜バッチ送信の
   結合試験を再現する検証用env。秘密不要でそのまま焼ける）
 

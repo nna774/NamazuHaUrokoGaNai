@@ -126,6 +126,11 @@ def test_temp_c_for_adxl355_and_iis3dhhc():
     assert wire.temp_c_for(wire.SENSOR_TYPE_ADXL355, None) is None
 
 
+def test_temp_c_for_lsm6dso():
+    assert wire.temp_c_for(wire.SENSOR_TYPE_LSM6DSO, 512) == pytest.approx(27.0)
+    assert wire.temp_c_for(wire.SENSOR_TYPE_LSM6DSO, 0x10000 - 512) == pytest.approx(23.0)
+
+
 def test_temp_c_for_adxl355_and_iis3dhhc_via_meta():
     meta_adxl = wire.parse(build_batch(
         version=2, sensor_type=wire.SENSOR_TYPE_ADXL355,

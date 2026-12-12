@@ -11,7 +11,7 @@ FIRMWARE_LIB = os.path.join(
 )
 
 # capture_serial のセンサ名 -> ファームのドライバディレクトリ
-DRIVER_DIRS = {"iis3dhhc": "Iis3dhhc", "adxl355": "Adxl355"}
+DRIVER_DIRS = {"iis3dhhc": "Iis3dhhc", "adxl355": "Adxl355", "lsm6dso": "Lsm6dso"}
 
 
 def test_scale_overrides_sensor():
