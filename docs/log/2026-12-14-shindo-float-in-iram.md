@@ -35,7 +35,7 @@ OTAにロールバックは無いので、**IRAMを食う変更（`IRAM_ATTR`の
 - ホストg++で、float時代の実装（44838c2）と同じ入力を流して突き合わせた。
   合成地震8本（2〜23gal）・7680回の判定で`push()`/`currentIntensity()`とも
   完全一致した。同じ入力で現行のint16版は、閾値0.5を跨ぐ判定が2回ズレた。
-- 各envのビルド（esp32dev ほか）、`firmware/test/run.sh`。
+- `esp32dev`・`adxl355`・`fake-sensor`・`fake-sensor-device2-profile`・`sensortest` のビルドと `firmware/test/run.sh`。IDF 5 の `pioarduino-fake-sensor` は `main.cpp` のコンパイルまで通った（リンクの手前で `PullOta.cpp` の既存の `WiFiClient` 未宣言エラーで止まる。CI 対象外の env で、この変更とは無関係）。
 
 ## 未確認（実機待ち）
 
