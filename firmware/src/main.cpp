@@ -325,21 +325,21 @@ static void setupBatchPool() {
 
 // Shindoの配列(約30KB)は、8bitヒープに使えず余っているIRAMの32bitヒープへ置く（#285）。
 // MALLOC_CAP_32BITはIRAMが足りないとDRAMから確保するので、置き場所を確かめて止める。
-static float* allocIramFloats(size_t count, const char* what) {
-  void* p = heap_caps_malloc(count * sizeof(float), MALLOC_CAP_32BIT);
+static uint32_t* allocIramWords(size_t count, const char* what) {
+  void* p = heap_caps_malloc(count * sizeof(uint32_t), MALLOC_CAP_32BIT);
   if (!esp_ptr_in_iram(p)) {
     Serial.printf("[shindo] %s (%u B) not in IRAM: %p, largest 32bit block=%u\n", what,
-                  (unsigned)(count * sizeof(float)), p,
+                  (unsigned)(count * sizeof(uint32_t)), p,
                   (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_32BIT));
     Serial.flush();
     abort();
   }
-  return static_cast<float*>(p);
+  return static_cast<uint32_t*>(p);
 }
 
 static void setupShindo() {
-  float* hist = allocIramFloats(Shindo::kHistFloats, "hist");
-  float* composite = allocIramFloats(Shindo::kCompositeFloats, "composite");
+  uint32_t* hist = allocIramWords(Shindo::kHistWords, "hist");
+  uint32_t* composite = allocIramWords(Shindo::kCompositeWords, "composite");
   gShindo = new Shindo(hist, composite);
   Serial.printf("[shindo] arrays in IRAM: hist=%p composite=%p\n", hist, composite);
 }

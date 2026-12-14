@@ -5,24 +5,39 @@
 #include <cstring>
 #include <utility>
 
-Shindo::Shindo(float* hist, float* composite)
+namespace {
+// volatileにして、コンパイラがmemsetやlsi/ssiへ置き換えないようにする。
+float loadWord(const uint32_t* p) {
+  uint32_t w = *static_cast<const volatile uint32_t*>(p);
+  float f;
+  std::memcpy(&f, &w, sizeof(f));
+  return f;
+}
+
+void storeWord(uint32_t* p, float f) {
+  uint32_t w;
+  std::memcpy(&w, &f, sizeof(w));
+  *static_cast<volatile uint32_t*>(p) = w;
+}
+}  // namespace
+
+Shindo::Shindo(uint32_t* hist, uint32_t* composite)
     : hist_(hist), composite_(composite), compPos_(0), compCount_(0), seen_(0),
       lastComposite_(0.0f) {
-  // IRAMは8/16bitの書き込みでLoadStoreErrorになるので、memsetを経由させない。
-  for (int i = 0; i < kHistFloats; ++i) static_cast<volatile float*>(hist_)[i] = 0.0f;
-  for (int i = 0; i < kCompositeFloats; ++i) static_cast<volatile float*>(composite_)[i] = 0.0f;
+  for (int i = 0; i < kHistWords; ++i) storeWord(hist_ + i, 0.0f);
+  for (int i = 0; i < kCompositeWords; ++i) storeWord(composite_ + i, 0.0f);
   std::memset(histPos_, 0, sizeof(histPos_));
 }
 
 float Shindo::firStep(int axis, float sample) {
-  float* hist = hist_ + axis * kJmaFirNumTaps;
+  uint32_t* hist = hist_ + axis * kJmaFirNumTaps;
   int pos = histPos_[axis];
-  hist[pos] = sample;
+  storeWord(hist + pos, sample);
   // y[n] = sum_k taps[k] * x[n-k]
   double acc = 0.0;
   int idx = pos;
   for (int k = 0; k < kJmaFirNumTaps; ++k) {
-    acc += static_cast<double>(kJmaFirTaps[k]) * hist[idx];
+    acc += static_cast<double>(kJmaFirTaps[k]) * loadWord(hist + idx);
     if (--idx < 0) idx = kJmaFirNumTaps - 1;
   }
   if (++pos >= kJmaFirNumTaps) pos = 0;
@@ -39,7 +54,7 @@ float Shindo::push(float galX, float galY, float galZ) {
   // ウォームアップ中はフィルタ過渡なので移動窓に入れない。
   ++seen_;
   if (seen_ > kWarmupSamples) {
-    composite_[compPos_] = comp;
+    storeWord(composite_ + compPos_, comp);
     if (++compPos_ >= kWindowSamples) compPos_ = 0;
     if (compCount_ < kWindowSamples) ++compCount_;
   }
@@ -79,7 +94,7 @@ float Shindo::currentIntensity() {
   int size = 0;
   int n = compCount_;
   for (int i = 0; i < n; ++i) {
-    float v = composite_[i];
+    float v = loadWord(composite_ + i);
     if (size < kExceedSamples) {
       heap[size++] = v;
       if (size == kExceedSamples) {

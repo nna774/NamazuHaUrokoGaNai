@@ -6,7 +6,8 @@
 // 適宜 currentIntensity() で移動窓の計測震度を得る。
 //
 // 内部配列（約30KB）は呼び出し側が確保して渡す。ESP32ではIRAMの32bitヒープに
-// 置くため、配列へは4バイト単位(float)でしかアクセスしない（#285）。
+// 置くため、配列へはl32i/s32iでしかアクセスしない。floatのlsi/ssiもIRAMでは
+// LoadStoreErrorになるので、floatのビット列をuint32_tとして読み書きする（#285）。
 
 #include <cstdint>
 
@@ -18,12 +19,12 @@ class Shindo {
   static constexpr int kWindowSamples = 60 * kSampleRateHz;  // 60秒 = 6000
   static constexpr int kExceedSamples = 30;                  // 0.3秒ぶん = 30
 
-  static constexpr int kHistFloats = 3 * kJmaFirNumTaps;
-  static constexpr int kCompositeFloats = kWindowSamples;
+  static constexpr int kHistWords = 3 * kJmaFirNumTaps;
+  static constexpr int kCompositeWords = kWindowSamples;
 
-  // hist は kHistFloats 個、composite は kCompositeFloats 個のfloat配列。
+  // hist は kHistWords 語、composite は kCompositeWords 語。
   // どちらも4バイト境界に揃い、Shindo より長く生きていること。
-  Shindo(float* hist, float* composite);
+  Shindo(uint32_t* hist, uint32_t* composite);
 
   // 1サンプル（gal単位）を投入。フィルタ後の合成加速度[gal]を返す。
   float push(float galX, float galY, float galZ);
@@ -44,11 +45,11 @@ class Shindo {
   float firStep(int axis, float sample);
 
   // 各軸のFIR履歴（循環バッファ）。軸ごとにkJmaFirNumTaps個ずつ並ぶ。
-  float* hist_;
+  uint32_t* hist_;
   int histPos_[3];
 
   // フィルタ後合成加速度の移動窓（循環バッファ）。
-  float* composite_;
+  uint32_t* composite_;
   int compPos_;
   int compCount_;
 
