@@ -344,7 +344,13 @@ v3.4.4で修正済み（[nna774/batch-uplink#33](https://github.com/nna774/batch
   （ダッシュボードのデバイス詳細ページにも直近値とCloudWatchコンソールへの
   深リンクがある）。minfree(`ESP.getMinFreeHeap()`、起動後の生涯最小値)は
   他の2つと違い瞬間値ではないので、free_heapの推移だけでは見逃しうるスロー
-  リークも必ず反映される
+  リークも必ず反映される。`HeapMaxAllocBytes`(`ESP.getMaxAllocHeap()`)はIRAMの
+  32bitヒープも数えるので、IRAMに大きな空きがあるとそちらを指す
+- デバイスの`Shindo`が計算したリアルタイム震度の「前回の送信からの最大値」を
+  `X-Namz-Intensity`ヘッダで報告し、CloudWatchの`DeviceIntensity`に蓄積する
+  （デバイス詳細ページに直近1分の最大）。ダッシュボードのライブ画面の概算震度は
+  ブラウザが生波形から計算した別物なので、ファームの震度計算が壊れていないかは
+  こちらで見る。静置時は平常のベースライン（[noise.md](noise.md)）付近に収まる
 - ボタン長押しでの手動緊急再起動（`flushToSpill()`→`ESP.restart()`、2秒で
   確認画面・5秒で実行）。`uploaderTask`(Core0)が詰まっていても、別コアの
   `loop()`（ボタン読み取り）は生きているため効く
