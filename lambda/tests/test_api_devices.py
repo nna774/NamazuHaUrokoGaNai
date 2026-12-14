@@ -15,7 +15,6 @@ def _no_cloudwatch(monkeypatch):
     """_device()が実CloudWatchへ問い合わせないようにする（既定はデータ無し扱い）。"""
     monkeypatch.setattr(api.metrics, "latest_heap", lambda device_id: None)
     monkeypatch.setattr(api.metrics, "latest_backlog", lambda device_id: None)
-    monkeypatch.setattr(api.metrics, "latest_intensity", lambda device_id: None)
 
 
 def _capture_query_range(monkeypatch, items):
@@ -96,6 +95,21 @@ def test_device_temp_reports_raw_and_celsius_for_iis3dhhc(monkeypatch):
     assert '"raw": 1900' in body
     assert '"c":' in body  # IIS3DHHCも内蔵温度センサ対応済み
     assert '"c": null' not in body
+
+
+def test_device_temp_reports_device_intensity(monkeypatch):
+    item = _item(1000, 1900, wire.SENSOR_TYPE_ADXL355)
+    item["intensity_max_x10"] = -6
+    _capture_query_range(monkeypatch, [item])
+    point = json.loads(api._device_temp(2, {})["body"])["points"][0]
+    assert point["i"] == -0.6
+
+
+def test_device_temp_point_without_temperature(monkeypatch):
+    _capture_query_range(monkeypatch, [{"device_id": 2, "batch_start_us": 1000,
+                                        "sensor_type": 1, "intensity_max_x10": 12}])
+    point = json.loads(api._device_temp(2, {})["body"])["points"][0]
+    assert point == {"t": 1000, "raw": None, "c": None, "i": 1.2}
 
 
 def test_device_temp_passes_max_points_cap(monkeypatch):
@@ -234,21 +248,6 @@ def test_device_view_omits_backlog_when_unavailable(monkeypatch):
     resp = api._device(2)  # _no_cloudwatchフィクスチャによりlatest_backlogはNoneを返す
     body = resp["body"]
     assert "spill_count" not in body
-
-
-def test_device_view_includes_device_intensity_when_available(monkeypatch):
-    monkeypatch.setattr(api.devices, "get_device", lambda did: {"device_id": did})
-    monkeypatch.setattr(api.metrics, "latest_intensity", lambda did: {
-        "device_intensity": -0.6, "device_intensity_measured_at_us": 999,
-    })
-    body = api._device(2)["body"]
-    assert '"device_intensity": -0.6' in body
-
-
-def test_device_view_omits_device_intensity_when_unavailable(monkeypatch):
-    monkeypatch.setattr(api.devices, "get_device", lambda did: {"device_id": did})
-    body = api._device(2)["body"]
-    assert "device_intensity" not in body
 
 
 def test_device_view_reports_orientation_calibration(monkeypatch):
