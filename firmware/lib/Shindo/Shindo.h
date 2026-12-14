@@ -4,6 +4,10 @@
 //
 // 使い方: 100Hzで push(galX,galY,galZ) を呼び続け、
 // 適宜 currentIntensity() で移動窓の計測震度を得る。
+//
+// 内部配列（約30KB）は呼び出し側が確保して渡す。ESP32ではIRAMの32bitヒープに
+// 置くため、配列へはl32i/s32iでしかアクセスしない。floatのlsi/ssiもIRAMでは
+// LoadStoreErrorになるので、floatのビット列をuint32_tとして読み書きする（#285）。
 
 #include <cstdint>
 
@@ -15,23 +19,12 @@ class Shindo {
   static constexpr int kWindowSamples = 60 * kSampleRateHz;  // 60秒 = 6000
   static constexpr int kExceedSamples = 30;                  // 0.3秒ぶん = 30
 
-  // hist_の固定小数点スケール（1LSB=0.1gal）。int16_tの範囲は±3276.7galで、
-  // 実機センサのフルスケール（IIS3DHHC ±2452gal, ADXL355 ±2008gal、重力込み）
-  // を余裕を持って収まる。
-  static constexpr int kGalScale = 10;
+  static constexpr int kHistWords = 3 * kJmaFirNumTaps;
+  static constexpr int kCompositeWords = kWindowSamples;
 
-  // composite_（フィルタ後・移動窓）専用のスケール。閾値(kAlertIntensity=0.5)
-  // 付近での量子化ジッタを抑えるためkGalScaleより分解能を上げる。1LSB≈0.036gal、
-  // 表現域±1170galはJMA計測震度7（a0≈1071gal）を安全に超える。ホストg++での
-  // float版突き合わせで、kGalScale(0.1gal刻み)のままだと弱い揺れ(震度0.5前後)で
-  // アラート閾値の跨ぎ判定が360回中最大7回ズレたが、これでもゼロにはならない
-  // （閾値ジッタは分解能を上げても場所が動くだけで原理的に消えない、量子化と
-  // 閾値判定の宿命）。ただし本震のような明確な超過では影響しない上、クラウド側
-  // detect Lambda(閾値0.5・生データから独立に毎バッチFFT評価)が二重のセーフ
-  // ティネットになるため許容している。
-  static constexpr int kCompositeScale = 28;
-
-  Shindo();
+  // hist は kHistWords 語、composite は kCompositeWords 語。
+  // どちらも4バイト境界に揃い、Shindo より長く生きていること。
+  Shindo(uint32_t* hist, uint32_t* composite);
 
   // 1サンプル（gal単位）を投入。フィルタ後の合成加速度[gal]を返す。
   float push(float galX, float galY, float galZ);
@@ -51,14 +44,12 @@ class Shindo {
 
   float firStep(int axis, float sample);
 
-  // 各軸のFIR履歴（循環バッファ）。int16固定小数点（kGalScale）で保持し、
-  // float版の半分(6132B→3066B)にする。畳み込みはtaps[k]*hist[]をkGalScale倍
-  // されたまま積算し、最後に一度だけ割って戻す。
-  int16_t hist_[3][kJmaFirNumTaps];
+  // 各軸のFIR履歴（循環バッファ）。軸ごとにkJmaFirNumTaps個ずつ並ぶ。
+  uint32_t* hist_;
   int histPos_[3];
 
-  // フィルタ後合成加速度の移動窓。int16固定小数点(kCompositeScale、24000B→12000B)。
-  int16_t composite_[kWindowSamples];
+  // フィルタ後合成加速度の移動窓（循環バッファ）。
+  uint32_t* composite_;
   int compPos_;
   int compCount_;
 

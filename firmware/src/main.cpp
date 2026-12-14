@@ -12,10 +12,16 @@
 #include <WiFiClientSecure.h>
 #include <esp_attr.h>
 #include <esp_heap_caps.h>
+#include <esp_idf_version.h>
 #include <esp_system.h>
 #include <esp_task_wdt.h>
 #include <esp_timer.h>
 #include <time.h>
+#if ESP_IDF_VERSION_MAJOR >= 5
+#include <esp_memory_utils.h>
+#else
+#include <soc/soc_memory_types.h>
+#endif
 
 #include "Batch.h"
 #include "CoredumpQueue.h"
@@ -58,7 +64,7 @@ static constexpr int kPinCsSensor = kPinCsIis3dhhc;
 static constexpr const char* kSensorName = "IIS3DHHC";
 static Iis3dhhc gSensor(gSpi, kPinCsSensor, kSpiClockHz);
 #endif
-static Shindo gShindo;
+static Shindo* gShindo;
 static Display gDisplay;
 
 // 表示用の共有状態（測定タスクが書き、loopが読む）。
@@ -317,6 +323,27 @@ static void setupBatchPool() {
 }
 #endif
 
+// Shindoの配列(約30KB)は、8bitヒープに使えず余っているIRAMの32bitヒープへ置く（#285）。
+// MALLOC_CAP_32BITはIRAMが足りないとDRAMから確保するので、置き場所を確かめて止める。
+static uint32_t* allocIramWords(size_t count, const char* what) {
+  void* p = heap_caps_malloc(count * sizeof(uint32_t), MALLOC_CAP_32BIT);
+  if (!esp_ptr_in_iram(p)) {
+    Serial.printf("[shindo] %s (%u B) not in IRAM: %p, largest 32bit block=%u\n", what,
+                  (unsigned)(count * sizeof(uint32_t)), p,
+                  (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_32BIT));
+    Serial.flush();
+    abort();
+  }
+  return static_cast<uint32_t*>(p);
+}
+
+static void setupShindo() {
+  uint32_t* hist = allocIramWords(Shindo::kHistWords, "hist");
+  uint32_t* composite = allocIramWords(Shindo::kCompositeWords, "composite");
+  gShindo = new Shindo(hist, composite);
+  Serial.printf("[shindo] arrays in IRAM: hist=%p composite=%p\n", hist, composite);
+}
+
 static TaskHandle_t gSamplingTask;
 static esp_timer_handle_t gSampleTimer;
 
@@ -436,7 +463,7 @@ static void samplingTask(void*) {
     float gx = lsbToGal(raw.x, gSensor.scaleMgPerLsb());
     float gy = lsbToGal(raw.y, gSensor.scaleMgPerLsb());
     float gz = lsbToGal(raw.z, gSensor.scaleMgPerLsb());
-    float comp = gShindo.push(gx, gy, gz);
+    float comp = gShindo->push(gx, gy, gz);
 
     // 瞬時の揺れ判定と表示用ピーク（減衰エンベロープ）
     if (comp >= kDispActiveGal) gLastShakeMs = millis();
@@ -447,12 +474,12 @@ static void samplingTask(void*) {
 
     if (++sinceIntensity >= kSampleRateHz / 4) {  // 0.25秒ごと
       sinceIntensity = 0;
-      float intensity = gShindo.currentIntensity();
+      float intensity = gShindo->currentIntensity();
       gDispIntensity = intensity;  // 表示用に共有
       if (intensity >= kAlertIntensity) {
         holdSeconds += 0.25f;
         if (holdSeconds >= kAlertHoldSeconds && cooldown <= 0) {
-          AlertMsg m{ts, intensity, gShindo.lastComposite()};
+          AlertMsg m{ts, intensity, gShindo->lastComposite()};
           xQueueSend(gAlertQueue, &m, 0);
           cooldown = kAlertCooldownSeconds;
         }
@@ -838,6 +865,9 @@ void setup() {
            resetReasonToString(esp_reset_reason()));
   Serial.printf("[boot] reset_reason=%s\n", sResetReasonBuf);
 #endif
+
+  setupShindo();
+  NAMZ_HEAP_CHECKPOINT("after setupShindo");
 
   // デバイス識別情報・秘密・エンドポイントURLをNVSからロードする（docs/ota.md §2）。
   // 失敗時はdeviceId=0のまま返る。表示のIDだけはこの時点で使うが、実際に
