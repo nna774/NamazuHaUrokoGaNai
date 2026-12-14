@@ -18,7 +18,7 @@ ESP32-D0WDQ6 (WROOM-32 系) + IIS3DHHC。PlatformIO / Arduino core。
 | `AccelSensor` | センサ抽象インターフェイス（差し替え可能に） |
 | `Iis3dhhc`    | IIS3DHHC SPIドライバ（レジスタ直叩き） |
 | `Adxl355`     | ADXL355 SPIドライバ（`-DNAMZ_SENSOR_ADXL355` で選択。[docs/adxl355.md](../docs/adxl355.md)） |
-| `Shindo`      | リアルタイム計測震度（FIR。`tools/jismo/realtime.py` の写経） |
+| `Shindo`      | リアルタイム計測震度（FIR。`tools/jismo/realtime.py` の写経）。配列(約30KB)は`main.cpp`がIRAMの32bitヒープに確保して渡す |
 | `NamzWire`    | NAMZ形式を `Batch` に載せる薄い層（32Bヘッダ・3軸サンプル・TLVトレイラー） |
 | `Display`     | 内蔵TFTへの表示（震度階級・ステート・WiFi等） |
 
