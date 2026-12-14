@@ -372,6 +372,12 @@ def _device(device_id: int):
             view.update(backlog)
     except Exception as e:  # noqa: BLE001
         print(f"metrics.latest_backlog failed: {e!r}")
+    try:
+        intensity = metrics.latest_intensity(device_id)
+        if intensity:
+            view.update(intensity)
+    except Exception as e:  # noqa: BLE001
+        print(f"metrics.latest_intensity failed: {e!r}")
     return _json(200, {"device": view,
                        "offline_after_s": OFFLINE_AFTER_S,
                        "lag_after_s": LAG_AFTER_S})

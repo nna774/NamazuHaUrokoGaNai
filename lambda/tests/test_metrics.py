@@ -143,3 +143,43 @@ def test_latest_backlog_none_when_only_one_metric_has_data(client):
     # RamQueuedは未設定(空リスト扱い)
 
     assert metrics.latest_backlog(1) is None
+
+
+@pytest.mark.parametrize("raw,expected", [
+    ("-0.6", -0.6),
+    ("3.4", 3.4),
+    ("", None),
+    ("nan", None),
+    ("inf", None),
+    ("abc", None),
+])
+def test_parse_intensity(raw, expected):
+    assert metrics.parse_intensity(raw) == expected
+
+
+def test_record_intensity_sends_metric_with_device_dimension(client):
+    metrics.record_intensity(2, -0.6)
+
+    (datum,) = client.calls[0]["MetricData"]
+    assert datum["MetricName"] == "DeviceIntensity"
+    assert datum["Value"] == -0.6
+    assert datum["Dimensions"] == [{"Name": "DeviceId", "Value": "2"}]
+
+
+def test_latest_intensity_returns_none_without_data(client):
+    assert metrics.latest_intensity(1) is None
+
+
+def test_latest_intensity_picks_the_newest_maximum(client):
+    now = datetime.now(timezone.utc)
+    client.datapoints["DeviceIntensity"] = [
+        {"Timestamp": now - timedelta(minutes=5), "Maximum": 1.2},
+        {"Timestamp": now, "Maximum": -0.6},
+    ]
+
+    result = metrics.latest_intensity(1)
+
+    assert result == {
+        "device_intensity": -0.6,
+        "device_intensity_measured_at_us": int(now.timestamp() * 1e6),
+    }

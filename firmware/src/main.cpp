@@ -17,6 +17,9 @@
 #include <esp_task_wdt.h>
 #include <esp_timer.h>
 #include <time.h>
+
+#include <atomic>
+#include <cmath>
 #if ESP_IDF_VERSION_MAJOR >= 5
 #include <esp_memory_utils.h>
 #else
@@ -151,6 +154,14 @@ static constexpr const char* kRamQueuedHeader = "X-Namz-Ram-Queued";
 static char sSpillCountBuf[16];
 static char sRamQueuedBuf[16];
 
+// 前回の送信から今までのリアルタイム震度の最大値。TFTと速報の判定にしか
+// 使っていない値を、静置時のベースラインとしてサーバ側から見えるようにする。
+// samplingTask(Core1)が書き、uploaderTask(Core0)が読んでNaNに戻す。NaNは「まだ
+// 評価していない」で、その時はヘッダを空にする。
+static constexpr const char* kIntensityHeader = "X-Namz-Intensity";
+static char sIntensityBuf[16];
+static std::atomic<float> gIntensityMax{NAN};
+
 // 直前の再起動理由(esp_reset_reason())。WDT panic説（docs/log/2026-08-08-
 // wdt-panic-hypothesis.md）とヒープ枯渇説を実機データで切り分けるための可観測性。
 // 起動時に1回だけ確定し以後変わらない値だが、kExtraRequestHeaderValues[]の要素は
@@ -186,12 +197,12 @@ static const char* kExtraRequestHeaderNames[] = {kFwVersionHeader, kUptimeHeader
                                                   kHeapFreeHeader, kHeapMaxblockHeader,
                                                   kHeapMinfreeHeader,
                                                   kResetReasonHeader, kSpillCountHeader,
-                                                  kRamQueuedHeader, nullptr};
+                                                  kRamQueuedHeader, kIntensityHeader, nullptr};
 static const char* kExtraRequestHeaderValues[] = {kFwVersion, sUptimeBuf,
                                                    sHeapFreeBuf, sHeapMaxblockBuf,
                                                    sHeapMinfreeBuf,
                                                    sResetReasonBuf, sSpillCountBuf,
-                                                   sRamQueuedBuf};
+                                                   sRamQueuedBuf, sIntensityBuf};
 
 // RTC memory（WDTパニック等のソフトリセットでは消えず、電源断でのみ消える）に
 // 「gUploader->pump()呼び出し直前の状態」を記録しておく診断用途。次回起動時に
@@ -476,6 +487,12 @@ static void samplingTask(void*) {
       sinceIntensity = 0;
       float intensity = gShindo->currentIntensity();
       gDispIntensity = intensity;  // 表示用に共有
+      if (gShindo->hasIntensity()) {
+        float prev = gIntensityMax.load(std::memory_order_relaxed);
+        while ((std::isnan(prev) || intensity > prev) &&
+               !gIntensityMax.compare_exchange_weak(prev, intensity, std::memory_order_relaxed)) {
+        }
+      }
       if (intensity >= kAlertIntensity) {
         holdSeconds += 0.25f;
         if (holdSeconds >= kAlertHoldSeconds && cooldown <= 0) {
@@ -740,6 +757,12 @@ static void uploaderTask(void*) {
     snprintf(sHeapMinfreeBuf, sizeof(sHeapMinfreeBuf), "%u", (unsigned)ESP.getMinFreeHeap());
     snprintf(sSpillCountBuf, sizeof(sSpillCountBuf), "%u", (unsigned)gUploader->spillCount());
     snprintf(sRamQueuedBuf, sizeof(sRamQueuedBuf), "%u", (unsigned)gUploader->ramQueued());
+    float intensityMax = gIntensityMax.exchange(NAN, std::memory_order_relaxed);
+    if (std::isnan(intensityMax)) {
+      sIntensityBuf[0] = '\0';
+    } else {
+      snprintf(sIntensityBuf, sizeof(sIntensityBuf), "%.1f", intensityMax);
+    }
     gRtcPumpTrace.magic = kRtcPumpTraceMagic;
     gRtcPumpTrace.inFlight = true;
     gRtcPumpTrace.startedUs = timesync::isSynced() ? timesync::nowUs() : 0;

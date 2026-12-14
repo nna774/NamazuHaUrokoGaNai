@@ -32,6 +32,9 @@ class Shindo {
   // 移動窓の現在の計測震度（気象庁丸め後）。データ不足なら 0。
   float currentIntensity();
 
+  // currentIntensity() が窓のデータから計算した値を返せるか（0 埋めでないか）。
+  bool hasIntensity() const { return compCount_ >= kExceedSamples; }
+
   // 直近のフィルタ後合成加速度ピーク[gal]（クールダウン管理などに）。
   float lastComposite() const { return lastComposite_; }
 

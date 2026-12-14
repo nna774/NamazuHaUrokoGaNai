@@ -145,6 +145,15 @@ def _handle_batch(raw: bytes, auth_device: str, headers: dict[str, str]):
         except Exception as e:  # noqa: BLE001
             print(f"metrics.record_backlog failed: {e!r}")
 
+    # デバイスのShindoが計算した震度(X-Namz-Intensity)。旧ファームは送らず、
+    # 新ファームも起動直後で未評価の間は空で送る。どちらも記録しない。
+    intensity = metrics.parse_intensity(headers.get("x-namz-intensity", ""))
+    if intensity is not None:
+        try:
+            metrics.record_intensity(b.meta.device_id, intensity)
+        except Exception as e:  # noqa: BLE001
+            print(f"metrics.record_intensity failed: {e!r}")
+
     # リモート再起動要求・pull型OTA更新許可をレスポンスへ反映。上で取得したitemを使い回す
     # （このバッチ書き込みはpending_restart_requested_at_us/pending_ota_versionに触れない
     # ので、書き込みの前後で値は変わらない）。ここも主経路ではないので、失敗しても

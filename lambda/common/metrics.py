@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import math
 from datetime import datetime, timedelta, timezone
 
 import boto3
@@ -66,7 +67,33 @@ def record_backlog(device_id: int, spill_count: int, ram_queued: int) -> None:
     )
 
 
-def _latest_point(metric_name: str, device_id: int, minutes: int = 10):
+def parse_intensity(raw: str) -> float | None:
+    """X-Namz-Intensityの値を読む。空(デバイスがまだ評価していない)や壊れた値はNone。"""
+    try:
+        value = float(raw)
+    except ValueError:
+        return None
+    return value if math.isfinite(value) else None
+
+
+def record_intensity(device_id: int, intensity: float) -> None:
+    """前回の送信からのリアルタイム震度の最大値（デバイスのShindoが計算した値）を送る。
+
+    静置時のベースラインが平常か、ファームを変えた後に遠隔で確かめるための値。
+    ダッシュボードの概算震度は生波形からブラウザが計算するので、こちらの代わりにならない。
+    """
+    dims = [{"Name": "DeviceId", "Value": str(device_id)}]
+    _client().put_metric_data(
+        Namespace=NAMESPACE,
+        MetricData=[
+            {"MetricName": "DeviceIntensity", "Dimensions": dims,
+             "Value": float(intensity), "Unit": "None"},
+        ],
+    )
+
+
+def _latest_point(metric_name: str, device_id: int, minutes: int = 10,
+                  statistic: str = "Average"):
     """直近`minutes`分の1分解像度データポイントのうち一番新しいものを返す（無ければNone）。"""
     now = datetime.now(timezone.utc)
     resp = _client().get_metric_statistics(
@@ -76,7 +103,7 @@ def _latest_point(metric_name: str, device_id: int, minutes: int = 10):
         StartTime=now - timedelta(minutes=minutes),
         EndTime=now,
         Period=60,
-        Statistics=["Average"],
+        Statistics=[statistic],
     )
     points = resp.get("Datapoints", [])
     if not points:
@@ -116,4 +143,15 @@ def latest_backlog(device_id: int) -> dict | None:
         "spill_count": round(spill["Average"]),
         "ram_queued": round(ram["Average"]),
         "backlog_measured_at_us": int(spill["Timestamp"].timestamp() * 1e6),
+    }
+
+
+def latest_intensity(device_id: int) -> dict | None:
+    """デバイスが計算したリアルタイム震度の、直近1分間の最大値を返す。"""
+    point = _latest_point("DeviceIntensity", device_id, statistic="Maximum")
+    if point is None:
+        return None
+    return {
+        "device_intensity": round(point["Maximum"], 1),
+        "device_intensity_measured_at_us": int(point["Timestamp"].timestamp() * 1e6),
     }

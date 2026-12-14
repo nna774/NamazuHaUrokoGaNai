@@ -1372,6 +1372,13 @@ function cloudwatchBacklogUrl(deviceId) {
     + `~region~'${CLOUDWATCH_REGION}~start~'-PT24H~end~'P0D)`;
 }
 
+function cloudwatchIntensityUrl(deviceId) {
+  const id = String(deviceId);
+  return `https://${CLOUDWATCH_REGION}.console.aws.amazon.com/cloudwatch/home?region=${CLOUDWATCH_REGION}`
+    + `#metricsV2:graph=~(metrics~(~(~'Namazu~'DeviceIntensity~'DeviceId~'${id}~(stat~'Maximum)))`
+    + `~view~'timeSeries~stacked~false~region~'${CLOUDWATCH_REGION}~start~'-PT24H~end~'P0D)`;
+}
+
 function renderDeviceInfo(d) {
   const tbody = document.getElementById('device-info');
   const st = deviceStatusHtml(d);
@@ -1408,6 +1415,13 @@ function renderDeviceInfo(d) {
     : '直近データなし　';
   rows.push(['未送信バックログ', backlogText
     + `<a href="${cloudwatchBacklogUrl(d.device_id)}" target="_blank" rel="noopener">CloudWatchで見る →</a>`]);
+  // デバイスのShindoが計算した値（直近1分の最大）。ライブ画面の概算震度は
+  // ブラウザが生波形から計算するので、こちらはファームの震度計算の健全性を見る用。
+  const intensityText = d.device_intensity != null
+    ? `${d.device_intensity.toFixed(1)}（直近1分の最大）　`
+    : '直近データなし　';
+  rows.push(['デバイス震度', intensityText
+    + `<a href="${cloudwatchIntensityUrl(d.device_id)}" target="_blank" rel="noopener">CloudWatchで見る →</a>`]);
   if (d.pending_ota_version) {
     rows.push(['OTA', (d.fw_version && d.fw_version === d.pending_ota_version)
       ? `適用済み (${d.pending_ota_version})` : `→ ${d.pending_ota_version}`]);
