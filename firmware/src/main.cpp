@@ -17,6 +17,8 @@
 #include <esp_task_wdt.h>
 #include <esp_timer.h>
 #include <time.h>
+
+#include <cmath>
 #if ESP_IDF_VERSION_MAJOR >= 5
 #include <esp_memory_utils.h>
 #else
@@ -360,6 +362,8 @@ static void samplingTask(void*) {
   int sinceIntensity = 0;
   float holdSeconds = 0.0f;
   float cooldown = 0.0f;
+  // 組み立て中のバッチの期間に評価した震度の最大。NaNは未評価。
+  float batchIntensityMax = NAN;
 
   // XXX(2026-08-10 診断用・恒久化するなら整理すること): newBatch()詰まり検知。
   // 実機でRAMキューにバッチが溜まった状態から新しいバッチが二度と完成しない
@@ -436,6 +440,11 @@ static void samplingTask(void*) {
     if (cur) {
       namzwire::addSample(*cur, raw.x, raw.y, raw.z);
       if (cur->isFull()) {
+        if (!std::isnan(batchIntensityMax)) {
+          int16_t i10 = static_cast<int16_t>(std::lround(batchIntensityMax * 10.0f));
+          namzwire::addTrailer(*cur, kTrailerIntensityMax, &i10, sizeof(i10));
+        }
+        batchIntensityMax = NAN;
         // ヘッダはここで書く。sample_count が確定するのが「積み終えた後」だから。
         // Batch はワイヤ形式を知らないので、この一手だけがNAMZ形式を作っている。
         namzwire::fillHeader(*cur, gSensor.sensorType(), gSensor.scaleMgPerLsb(),
@@ -476,6 +485,10 @@ static void samplingTask(void*) {
       sinceIntensity = 0;
       float intensity = gShindo->currentIntensity();
       gDispIntensity = intensity;  // 表示用に共有
+      if (gShindo->hasIntensity() &&
+          (std::isnan(batchIntensityMax) || intensity > batchIntensityMax)) {
+        batchIntensityMax = intensity;
+      }
       if (intensity >= kAlertIntensity) {
         holdSeconds += 0.25f;
         if (holdSeconds >= kAlertHoldSeconds && cooldown <= 0) {

@@ -22,6 +22,7 @@ assert HEADER_SIZE == 32, HEADER_SIZE
 TLV_HEADER_FMT = "<HH"
 TLV_HEADER_SIZE = struct.calcsize(TLV_HEADER_FMT)
 TRAILER_SENSOR_TEMP = 1
+TRAILER_INTENSITY_MAX = 2
 
 # sensor_type（firmware AccelSensor::sensorType() と一致させる）。
 # 温度の換算式はチップ依存なので、どのチップかの判定に使う（TLVのtypeとは無関係）。
@@ -130,6 +131,12 @@ class BatchMeta:
         """センサ内蔵温度の生値（バッチ先頭時点）。無ければ None。"""
         v = self.trailer.get(TRAILER_SENSOR_TEMP)
         return struct.unpack("<H", v)[0] if v and len(v) >= 2 else None
+
+    @property
+    def intensity_max_x10(self) -> int | None:
+        """バッチの期間にデバイスが評価したリアルタイム震度の最大の10倍。無ければ None。"""
+        v = self.trailer.get(TRAILER_INTENSITY_MAX)
+        return struct.unpack("<h", v)[0] if v and len(v) >= 2 else None
 
 
 @dataclass

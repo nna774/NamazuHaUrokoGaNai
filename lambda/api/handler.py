@@ -7,7 +7,7 @@ Lambda Function URL (payload v2.0)。
 - GET /event?id=<event_id>        イベントのメタ + 波形
       &from=<us>&to=<to>          任意。保存済み波形からこの区間だけ切り出して返す
                                   （ダッシュボードのズームが狭い区間のrawを取り直す用）
-- GET /devices/<id>/temp?hours=<n> センサ内蔵温度の時系列（デバイス詳細ページ用）
+- GET /devices/<id>/temp?hours=<n> センサ内蔵温度・デバイスの震度の時系列（デバイス詳細ページ用）
 """
 
 from __future__ import annotations
@@ -388,11 +388,19 @@ def _device_temp(device_id: int, q):
     end_us = int(time.time() * 1e6)
     start_us = int(end_us - hours * 3600 * 1e6)
     items = device_temp.query_range(device_id, start_us, end_us, max_points=MAX_TEMP_POINTS)
-    # raw はセンサ生値そのもの、c は換算式が既知（ADXL355）の時だけ付く参考値
-    # （校正値ではないので絶対値は当てにならない。ドリフトの相対変化用）。
-    points = [{"t": int(it["batch_start_us"]), "raw": int(it["raw"]),
-              "c": wire.temp_c_for(int(it["sensor_type"]), int(it["raw"]))} for it in items]
-    return _json(200, {"device_id": device_id, "hours": hours, "points": points})
+    return _json(200, {"device_id": device_id, "hours": hours,
+                       "points": [_device_temp_point(it) for it in items]})
+
+
+def _device_temp_point(it: dict) -> dict:
+    # raw はセンサ生値そのもの、c は換算式が既知の時だけ付く参考値（校正値ではないので
+    # 絶対値は当てにならない。ドリフトの相対変化用）。i はデバイスの震度の最大。
+    # 記録に無い値は null。
+    raw = int(it["raw"]) if "raw" in it else None
+    i10 = it.get("intensity_max_x10")
+    return {"t": int(it["batch_start_us"]), "raw": raw,
+            "c": wire.temp_c_for(int(it["sensor_type"]), raw),
+            "i": int(i10) / 10 if i10 is not None else None}
 
 
 def _pad_to_3ch(gal: np.ndarray) -> np.ndarray:

@@ -5,6 +5,7 @@
 
 | 日付 | 何が決まったか | 詳細 |
 |---|---|---|
+| 2026-12-14 | **デバイスの`Shindo`が評価したリアルタイム震度のバッチごとの最大を、wireトレイラー(type 2 `intensity_max`)で送り、`namazu-device-temp`の既存の書き込みに相乗りで記録してデバイス詳細ページにグラフを出すようにした。** #285を配った後、震度計算の健全性をTFTを見に行かずに確かめるため。最初はヘッダ+CloudWatchで書いたが、料金(別のPutMetricDataが月26万回)とバックフィル時の時刻ずれで作り直した。デプロイ・実機確認はまだ | [log/2026-12-14-device-intensity-telemetry.md](log/2026-12-14-device-intensity-telemetry.md) |
 | 2026-12-14 | **`Shindo`の内部配列をint16からfloat精度に戻し、余っているIRAMの32bitヒープ(約46KB)へ置いた（#285）。** IRAMはfloatの`lsi`/`ssi`もLoadStoreErrorになると実機で判明し、配列は`uint32_t`の語として`l32i`/`s32i`だけで読み書きする。`heap_caps_malloc(MALLOC_CAP_32BIT)`は黙ってDRAMへ落ちうるので、IRAMでなければ起動時にabortする。テスト機で安定動作を確認。8bitヒープの合計は15KB増えたが、最大連続ブロックは変わらなかった。`HeapMaxAllocBytes`はIRAMでなくDRAMのブロックを指すようになり、下がって見える | [log/2026-12-14-shindo-float-in-iram.md](log/2026-12-14-shindo-float-in-iram.md) |
 | 2026-11-30 | **batch-uplinkをv3.4.2へ上げた。** `Uploader::pump()`のバックオフ判定`now < nextAttemptMs_`が`millis()`の一周(49.7日)をまたぐと次の一周まで送信を止める不具合をElectabuzzが実機で踏んだため、差の符号で比べる形に直した。uptime.md §5でOTAバックオフの同型バグを「実害は小さい」とした評価も、重い方の壊れ方を見落としていたので訂正。Namazu実機は現在uptime約2.8日で、一周(2027-01-16頃)までにOTAすればよい。OTAはまだ | [log/2026-11-30-batch-uplink-millis-wrap.md](log/2026-11-30-batch-uplink-millis-wrap.md) |
 | 2026-11-14 | **batch-uplinkをv3.4.1へ上げた。** `isSynced()`がソフトリセット直後にRTCから引き継いだ時刻を同期済みと誤認し、未来時刻のバッチを作っていたのを直した(SNTP初回受信のフラグで判定)。ずれていたLambda側のpin(v3.3.0)も揃えた。2号機へOTA済み(a6c495d)で、ソフトリセット後も未来時刻のバッチが出ないことを確認した。着地までに旧ファームがOTA取得中のTASK_WDTで2回落ちた(08-31と同型) | [log/2026-11-14-batch-uplink-v3.4.1-issynced.md](log/2026-11-14-batch-uplink-v3.4.1-issynced.md) |

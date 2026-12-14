@@ -52,6 +52,21 @@ def test_record_writes_expected_fields(table):
     assert "ttl" in it
 
 
+def test_record_writes_intensity_when_given(table):
+    device_temp.record(2, 1000, raw=1900, sensor_type=1, intensity_max_x10=-6)
+    assert table.items[0]["intensity_max_x10"] == -6
+
+
+def test_record_omits_missing_values(table):
+    device_temp.record(2, 1000, raw=None, sensor_type=1, intensity_max_x10=-6)
+    it = table.items[0]
+    assert "raw" not in it
+    assert it["intensity_max_x10"] == -6
+
+    device_temp.record(3, 1000, raw=1900, sensor_type=1)
+    assert "intensity_max_x10" not in table.items[1]
+
+
 def test_record_is_idempotent_on_same_key(table):
     device_temp.record(2, 1000, raw=1900, sensor_type=1)
     device_temp.record(2, 1000, raw=1950, sensor_type=1)  # 同じキーへの再送
@@ -91,3 +106,13 @@ def test_query_range_subsamples_to_max_points(monkeypatch):
     assert len(out) >= 1
     # 間引いても時刻順であること
     assert out == sorted(out, key=lambda it: it["batch_start_us"])
+
+
+def test_query_range_keeps_intensity_peak_when_subsampling(monkeypatch):
+    t = FakeTable()
+    for i in range(20):
+        t.items.append({"device_id": 2, "batch_start_us": i * 1000, "raw": 1900,
+                        "sensor_type": 1, "intensity_max_x10": 31 if i == 7 else -6})
+    monkeypatch.setattr(device_temp, "_table", lambda: t)
+    out = device_temp.query_range(2, 0, 20000, max_points=5)
+    assert max(it["intensity_max_x10"] for it in out) == 31

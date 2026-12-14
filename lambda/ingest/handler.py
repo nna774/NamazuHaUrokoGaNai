@@ -107,13 +107,14 @@ def _handle_batch(raw: bytes, auth_device: str, headers: dict[str, str]):
     except Exception as e:  # noqa: BLE001
         print(f"devices update failed: {e!r}")
 
-    # 温度トレイラーがあれば記録（既に wire.parse 済みなので追加のS3アクセス無し）。
-    # ダッシュボードの読み取り側が毎回 raw/ を漁らずに済むよう、書き込み側で1回だけ
-    # DynamoDB に残す（docs/log/2026-08-07-device-detail-page-temp-trend.md）。
-    if b.meta.sensor_temp_raw is not None:
+    # 温度・デバイスの震度のトレイラーがあれば記録（既に wire.parse 済みなので追加の
+    # S3アクセス無し）。ダッシュボードの読み取り側が毎回 raw/ を漁らずに済むよう、
+    # 書き込み側で1回だけ DynamoDB に残す（docs/log/2026-08-07-device-detail-page-temp-trend.md）。
+    if b.meta.sensor_temp_raw is not None or b.meta.intensity_max_x10 is not None:
         try:
             device_temp.record(b.meta.device_id, b.meta.batch_start_us,
-                               b.meta.sensor_temp_raw, b.meta.sensor_type)
+                               b.meta.sensor_temp_raw, b.meta.sensor_type,
+                               b.meta.intensity_max_x10)
         except Exception as e:  # noqa: BLE001
             print(f"device_temp.record failed: {e!r}")
 
