@@ -88,6 +88,8 @@ static constexpr int kPinMosi = 26;
 static constexpr int kPinCsIis3dhhc = 33;
 // ADXL355 は別CSにしておく。比較フェーズで同じバスに両方ぶら下げても衝突しない。
 static constexpr int kPinCsAdxl355 = 32;
+// LSM6DSO は単独の機体にしか載せないので、1号機(IIS3DHHC)と同じ配線にする。
+static constexpr int kPinCsLsm6dso = 33;
 static constexpr uint32_t kSpiClockHz = 8000000;  // 8MHz（ADXL355の上限10MHzにも収まる）
 
 // --- ボタン（TTGO T-Display 左ボタン=GPIO0。押すと画面反転）---

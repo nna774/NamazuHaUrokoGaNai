@@ -30,7 +30,7 @@ ESP32 → ingest Lambda に送るバイナリ。リトルエンディアン。
 |---|---|---|
 | 0 | IIS3DHHC | 実装済み・稼働中（`kSensorIis3dhhc`） |
 | 1 | ADXL355 | 実装済み・稼働中（`kSensorAdxl355`。[docs/adxl355.md](adxl355.md)） |
-| 2 | LSM6DSO | `config.h`の`SensorType`enumに予約のみ（`kSensorLsm6dso`）。ドライバ未実装 |
+| 2 | LSM6DSO | ドライバ実装済み・実機未検証（`kSensorLsm6dso`。`firmware/lib/Lsm6dso/`、LSM6DSOXも同じ値。展示機用） |
 | 128 | PIEZO | 実装済み・稼働中（`SENSOR_TYPE_PIEZO`。device_id=3。[docs/piezo.md §7](piezo.md#7-phase1クラウド統合)） |
 | 255 | FAKE | 結合試験用ダミー、実装済み（`firmware/lib/FakeSensor/`。本番機には含めないため`SensorType`enumには入れず直値`255`で定義） |
 

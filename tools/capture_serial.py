@@ -25,9 +25,11 @@ MG_TO_GAL = 0.980665
 # センサごとの mg/LSB。ファームの AccelSensor::scaleMgPerLsb() と一致させること。
 #   IIS3DHHC: ±2.5g / 16bit
 #   ADXL355 : ±2.048g / 20bit（firmware/lib/Adxl355 は最小レンジ固定）
+#   LSM6DSO : ±2g / 16bit
 SENSOR_MG_PER_LSB = {
     "iis3dhhc": 0.076,
     "adxl355": 0.00390625,
+    "lsm6dso": 0.061,
 }
 
 
