@@ -373,8 +373,9 @@ worktreeには`.venv`が無く`terraform output`も通らないことがある�
   .venv/bin/aws cloudfront create-invalidation --distribution-id "$NAMZ_API_DISTRIBUTION_ID" \
     --paths '/event?id=<書き換えたevent_id>'
   ```
-- 外向きの通信は`www.jma.go.jp`と`api.namazu.dark-kuins.net`（とパッケージレジストリ）だけ許可されている。
-  tenki.jpは取れないので、震源要素は`list.json`から取る。
+- 外向きの通信は`www.jma.go.jp`・`www.data.jma.go.jp`（2026-12-18に追加。日別の震源リスト用）・
+  `api.namazu.dark-kuins.net`（とパッケージレジストリ）だけ許可されている。
+  tenki.jpは取れないので、震源要素は`list.json`から取り、2日以上前の地震は震源リストで秒まで精査する。
 - 図の日本語ラベル用の`fonts-noto-cjk`はセットアップスクリプトで入れている。豆腐になっていたら
   `apt-get install -y fonts-noto-cjk`してmatplotlibのキャッシュ(`~/.cache/matplotlib`)を消す。
 
