@@ -211,7 +211,8 @@ void drainToCloud(const char* queueDir, const char* ingestUrl, const char* hmacS
 
     WiFiClientSecure client;
     client.setCACert(caCertPem);
-    client.setHandshakeTimeout(4000);  // batch-uplinkの既定と同じ緩和策
+    // 単位は秒。setup()から呼ばれWDTの対象外なので、締切が効かないと起動ごと止まる。
+    client.setHandshakeTimeout(4);
     HTTPClient http;
     http.setTimeout(perFileTimeoutMs);
     if (!http.begin(client, url)) {

@@ -1419,9 +1419,9 @@ function renderDeviceInfo(d) {
   tbody.innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
 }
 
-// 温度トレンドの折れ線を描く。drawWaveform と同じ pad/fitCanvas を使い回すが、
-// 1系列・実時間軸なので専用に書く（波形の3軸描画ロジックを流用すると複雑さが増す）。
-function drawTempChart(cv, points) {
+// 温度・デバイス震度のトレンドの折れ線を描く。drawWaveform と同じ pad/fitCanvas を
+// 使い回すが、1系列・実時間軸なので専用に書く（波形の3軸描画ロジックを流用すると複雑さが増す）。
+function drawSeriesChart(cv, points, val, color) {
   const { ctx, w, h } = fitCanvas(cv);
   ctx.clearRect(0, 0, w, h);
   const pad = PAD;
@@ -1433,8 +1433,6 @@ function drawTempChart(cv, points) {
     return;
   }
 
-  // c（換算℃）があればそちらを、無ければ生値をそのまま描く。
-  const val = p => p.c != null ? p.c : p.raw;
   const vals = points.map(val);
   let lo = Math.min(...vals), hi = Math.max(...vals);
   if (lo === hi) { lo -= 1; hi += 1; }
@@ -1449,7 +1447,7 @@ function drawTempChart(cv, points) {
   ctx.fillText(hi.toFixed(1), 2, Y(hi) + 4);
   ctx.fillText(lo.toFixed(1), 2, Y(lo) + 4);
 
-  ctx.strokeStyle = '#e67e22';
+  ctx.strokeStyle = color;
   ctx.lineWidth = 1.6;
   ctx.beginPath();
   points.forEach((p, i) => {
@@ -1476,17 +1474,28 @@ function drawTempChart(cv, points) {
 
 async function refreshDeviceTemp(id) {
   const status = document.getElementById('device-temp-status');
+  const intensityStatus = document.getElementById('device-intensity-status');
   const hours = document.getElementById('device-temp-hours').value;
   try {
     status.textContent = '取得中…';
     const data = await apiGet(`/devices/${encodeURIComponent(id)}/temp?hours=${hours}`);
-    const points = data.points || [];
-    drawTempChart(document.getElementById('device-temp-canvas'), points);
-    status.textContent = points.length
-      ? `${points.length} 点（直近${hours}時間）`
+    const all = data.points || [];
+    // c（換算℃）があればそちらを、無ければ生値をそのまま描く。
+    const temps = all.filter(p => p.raw != null);
+    drawSeriesChart(document.getElementById('device-temp-canvas'), temps,
+      p => p.c != null ? p.c : p.raw, '#e67e22');
+    status.textContent = temps.length
+      ? `${temps.length} 点（直近${hours}時間）`
       : 'データなし（このセンサは温度非対応、または直近データなし）';
+    const intensities = all.filter(p => p.i != null);
+    drawSeriesChart(document.getElementById('device-intensity-canvas'), intensities,
+      p => p.i, '#2e86c1');
+    intensityStatus.textContent = intensities.length
+      ? `${intensities.length} 点（直近${hours}時間）・最新 ${intensities[intensities.length - 1].i.toFixed(1)}`
+      : 'データなし（このファームは震度を送らない、または直近データなし）';
   } catch (e) {
     status.textContent = 'エラー: ' + e.message;
+    intensityStatus.textContent = 'エラー: ' + e.message;
   }
 }
 
@@ -1509,6 +1518,7 @@ async function showDevice(id) {
       `<tr><td colspan="2">エラー: ${escapeHtml(e.message)}</td></tr>`;
   }
   document.getElementById('device-temp-section').style.display = hasTemp ? '' : 'none';
+  document.getElementById('device-intensity-section').style.display = hasTemp ? '' : 'none';
   document.getElementById('device-temp-hours-label').style.display = hasTemp ? '' : 'none';
   if (hasTemp) refreshDeviceTemp(id);
 }

@@ -14,7 +14,7 @@
 
 namespace namzwire {
 
-// tail に確保する量。TLV は今のところ温度(4+2バイト)1件だけだが、
+// tail に確保する量。TLV は今のところ温度と震度(各4+2バイト)の2件だけだが、
 // 種別が増えても収まるよう余裕を持たせてある。
 static constexpr size_t kMaxTrailerBytes = 32;
 

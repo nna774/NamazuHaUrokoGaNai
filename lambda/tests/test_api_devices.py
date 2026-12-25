@@ -97,6 +97,21 @@ def test_device_temp_reports_raw_and_celsius_for_iis3dhhc(monkeypatch):
     assert '"c": null' not in body
 
 
+def test_device_temp_reports_device_intensity(monkeypatch):
+    item = _item(1000, 1900, wire.SENSOR_TYPE_ADXL355)
+    item["intensity_max_x10"] = -6
+    _capture_query_range(monkeypatch, [item])
+    point = json.loads(api._device_temp(2, {})["body"])["points"][0]
+    assert point["i"] == -0.6
+
+
+def test_device_temp_point_without_temperature(monkeypatch):
+    _capture_query_range(monkeypatch, [{"device_id": 2, "batch_start_us": 1000,
+                                        "sensor_type": 1, "intensity_max_x10": 12}])
+    point = json.loads(api._device_temp(2, {})["body"])["points"][0]
+    assert point == {"t": 1000, "raw": None, "c": None, "i": 1.2}
+
+
 def test_device_temp_passes_max_points_cap(monkeypatch):
     cap = _capture_query_range(monkeypatch, [])
     api._device_temp(2, {})

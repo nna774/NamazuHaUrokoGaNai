@@ -12,10 +12,18 @@
 #include <WiFiClientSecure.h>
 #include <esp_attr.h>
 #include <esp_heap_caps.h>
+#include <esp_idf_version.h>
 #include <esp_system.h>
 #include <esp_task_wdt.h>
 #include <esp_timer.h>
 #include <time.h>
+
+#include <cmath>
+#if ESP_IDF_VERSION_MAJOR >= 5
+#include <esp_memory_utils.h>
+#else
+#include <soc/soc_memory_types.h>
+#endif
 
 #include "Batch.h"
 #include "CoredumpQueue.h"
@@ -64,7 +72,7 @@ static constexpr int kPinCsSensor = kPinCsIis3dhhc;
 static constexpr const char* kSensorName = "IIS3DHHC";
 static Iis3dhhc gSensor(gSpi, kPinCsSensor, kSpiClockHz);
 #endif
-static Shindo gShindo;
+static Shindo* gShindo;
 static Display gDisplay;
 
 // 表示用の共有状態（測定タスクが書き、loopが読む）。
@@ -323,6 +331,27 @@ static void setupBatchPool() {
 }
 #endif
 
+// Shindoの配列(約30KB)は、8bitヒープに使えず余っているIRAMの32bitヒープへ置く（#285）。
+// MALLOC_CAP_32BITはIRAMが足りないとDRAMから確保するので、置き場所を確かめて止める。
+static uint32_t* allocIramWords(size_t count, const char* what) {
+  void* p = heap_caps_malloc(count * sizeof(uint32_t), MALLOC_CAP_32BIT);
+  if (!esp_ptr_in_iram(p)) {
+    Serial.printf("[shindo] %s (%u B) not in IRAM: %p, largest 32bit block=%u\n", what,
+                  (unsigned)(count * sizeof(uint32_t)), p,
+                  (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_32BIT));
+    Serial.flush();
+    abort();
+  }
+  return static_cast<uint32_t*>(p);
+}
+
+static void setupShindo() {
+  uint32_t* hist = allocIramWords(Shindo::kHistWords, "hist");
+  uint32_t* composite = allocIramWords(Shindo::kCompositeWords, "composite");
+  gShindo = new Shindo(hist, composite);
+  Serial.printf("[shindo] arrays in IRAM: hist=%p composite=%p\n", hist, composite);
+}
+
 static TaskHandle_t gSamplingTask;
 static esp_timer_handle_t gSampleTimer;
 
@@ -339,6 +368,8 @@ static void samplingTask(void*) {
   int sinceIntensity = 0;
   float holdSeconds = 0.0f;
   float cooldown = 0.0f;
+  // 組み立て中のバッチの期間に評価した震度の最大。NaNは未評価。
+  float batchIntensityMax = NAN;
 
   // XXX(2026-08-10 診断用・恒久化するなら整理すること): newBatch()詰まり検知。
   // 実機でRAMキューにバッチが溜まった状態から新しいバッチが二度と完成しない
@@ -415,6 +446,11 @@ static void samplingTask(void*) {
     if (cur) {
       namzwire::addSample(*cur, raw.x, raw.y, raw.z);
       if (cur->isFull()) {
+        if (!std::isnan(batchIntensityMax)) {
+          int16_t i10 = static_cast<int16_t>(std::lround(batchIntensityMax * 10.0f));
+          namzwire::addTrailer(*cur, kTrailerIntensityMax, &i10, sizeof(i10));
+        }
+        batchIntensityMax = NAN;
         // ヘッダはここで書く。sample_count が確定するのが「積み終えた後」だから。
         // Batch はワイヤ形式を知らないので、この一手だけがNAMZ形式を作っている。
         namzwire::fillHeader(*cur, gSensor.sensorType(), gSensor.scaleMgPerLsb(),
@@ -442,7 +478,7 @@ static void samplingTask(void*) {
     float gx = lsbToGal(raw.x, gSensor.scaleMgPerLsb());
     float gy = lsbToGal(raw.y, gSensor.scaleMgPerLsb());
     float gz = lsbToGal(raw.z, gSensor.scaleMgPerLsb());
-    float comp = gShindo.push(gx, gy, gz);
+    float comp = gShindo->push(gx, gy, gz);
 
     // 瞬時の揺れ判定と表示用ピーク（減衰エンベロープ）
     if (comp >= kDispActiveGal) gLastShakeMs = millis();
@@ -453,12 +489,16 @@ static void samplingTask(void*) {
 
     if (++sinceIntensity >= kSampleRateHz / 4) {  // 0.25秒ごと
       sinceIntensity = 0;
-      float intensity = gShindo.currentIntensity();
+      float intensity = gShindo->currentIntensity();
       gDispIntensity = intensity;  // 表示用に共有
+      if (gShindo->hasIntensity() &&
+          (std::isnan(batchIntensityMax) || intensity > batchIntensityMax)) {
+        batchIntensityMax = intensity;
+      }
       if (intensity >= kAlertIntensity) {
         holdSeconds += 0.25f;
         if (holdSeconds >= kAlertHoldSeconds && cooldown <= 0) {
-          AlertMsg m{ts, intensity, gShindo.lastComposite()};
+          AlertMsg m{ts, intensity, gShindo->lastComposite()};
           xQueueSend(gAlertQueue, &m, 0);
           cooldown = kAlertCooldownSeconds;
         }
@@ -666,7 +706,6 @@ static void batchDrainTask(void*) {
 static void uploaderTask(void*) {
   esp_task_wdt_add(nullptr);
   uint32_t lastResync = 0;
-  uint32_t lastUplinkProgressMs = millis();
   bool restartRequested = false;  // サーバからのリモート再起動要求（docs/remote_restart.md）
 
   // このタスクは1周の中でネットワーク待ちを何度もする。DNS解決だけで最大15秒
@@ -728,12 +767,9 @@ static void uploaderTask(void*) {
     gRtcPumpTrace.wifiStatus = (int)WiFi.status();
     gRtcPumpTrace.spillCount = (uint32_t)gUploader->spillCount();
     gRtcPumpTrace.ramQueued = (uint32_t)gUploader->ramQueued();
-    bool sent = gUploader->pump();
+    gUploader->pump();
     gRtcPumpTrace.inFlight = false;
     esp_task_wdt_reset();
-    if (sent || gUploader->ramQueued() + gUploader->spillCount() == 0) {
-      lastUplinkProgressMs = millis();
-    }
 #ifdef NAMZ_TLS_ALLOC_PROBE
     tlsallocprobe::printIfChanged();
 #endif
@@ -770,12 +806,6 @@ static void uploaderTask(void*) {
     if (!restartRequested && gManualRebootConfirmed) {
       restartRequested = true;
       Serial.println("[uploader] manual reboot confirmed via button hold, flushing queue to spill");
-    }
-    // リモート再起動はバッチ送信の応答で届くため、送れない状態では自分で判断するしかない。
-    if (!restartRequested && millis() - lastUplinkProgressMs > kUplinkStallRestartSeconds * 1000UL) {
-      restartRequested = true;
-      Serial.printf("[uploader] no successful upload for %us, flushing queue to spill and restarting\n",
-                    (unsigned)kUplinkStallRestartSeconds);
     }
     if (restartRequested) {
       // gBatchQueueは通常batchDrainTaskが即座に吸い出すので既に空のはずだが、
@@ -854,6 +884,9 @@ void setup() {
            resetReasonToString(esp_reset_reason()));
   Serial.printf("[boot] reset_reason=%s\n", sResetReasonBuf);
 #endif
+
+  setupShindo();
+  NAMZ_HEAP_CHECKPOINT("after setupShindo");
 
   // デバイス識別情報・秘密・エンドポイントURLをNVSからロードする（docs/ota.md §2）。
   // 失敗時はdeviceId=0のまま返る。表示のIDだけはこの時点で使うが、実際に

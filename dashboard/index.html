@@ -245,7 +245,7 @@
         <div class="row">
           <button id="device-back">← 一覧に戻る</button>
           <button id="reload-device">再読み込み</button>
-          <label id="device-temp-hours-label">温度の期間:
+          <label id="device-temp-hours-label">温度・震度の期間:
             <select id="device-temp-hours">
               <option value="1">1時間</option>
               <option value="3" selected>3時間</option>
@@ -265,6 +265,14 @@
           <p class="muted">センサ内蔵温度計の生値からの参考換算[℃]。校正値ではないため
             <strong>絶対値は当てにならない</strong>。架台の熱ドリフトとの相関を見る
             相対変化の目安として見ること。</p>
+        </div>
+        <div id="device-intensity-section">
+          <h4>デバイスの震度</h4>
+          <div id="device-intensity-status" class="muted status-line"></div>
+          <canvas id="device-intensity-canvas"></canvas>
+          <p class="muted">デバイスがリアルタイムに計算した震度の、バッチごとの最大。
+            ライブ画面の概算震度はブラウザが生波形から計算した別物で、こちらはファームの
+            震度計算が平常か（静置で-1.2〜-0.55あたり）を見る用。</p>
         </div>
       </div>
     </section>

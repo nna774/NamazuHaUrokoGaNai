@@ -280,11 +280,12 @@ v3.4.4で修正済み（[nna774/batch-uplink#33](https://github.com/nna774/batch
 `postBatch()`/`sendAlert()`はどちらもボディを読まないため実際には到達しない
 コードパスと判明し、対処不要と分かった。
 
-**送るものがあるのに10分間1本も送れなければ、`uploaderTask`が自分で再起動する**
-（`kUplinkStallRestartSeconds`）。WiFi再接続が戻らない等、WDTに餌をやりながら
-沈黙し続ける状態からの脱出用で、リモート再起動と同じ経路(spillへ退避してから
-`ESP.restart()`)を通るのでRAM上のバッチは失わない。リモート再起動の要求は
-バッチ送信の応答で届くため、送れない状態では外からは再起動させられない。
+**送信が通らなくても、デバイスは自分では再起動しない。** 再起動するとNTPが取れるまで
+`timesync::isSynced()`がfalseのまま(同期済みフラグはRAMにしか無い)になり、未同期の
+サンプルは捨てるので測定が完全に止まる。停電や上流の回線断は地震の時にこそ起きるので、
+時計を走らせたまま測り続け、復旧後にバックフィルする方を取る。WDTに餌をやりながら
+送れないまま固まる状態は、欠測通知を見て人間が電源を入れ直す
+（[log/2026-12-10-drop-uplink-stall-restart.md](log/2026-12-10-drop-uplink-stall-restart.md)）。
 
 **pull型OTA取得(`performPullOta()`)は、ブロッキングAPIに任せずWDTを自前で養う。**
 `HTTPUpdate`の`onProgress()`は4KBセクタの書き込みごとにしか呼ばれず、
@@ -343,7 +344,13 @@ v3.4.4で修正済み（[nna774/batch-uplink#33](https://github.com/nna774/batch
   （ダッシュボードのデバイス詳細ページにも直近値とCloudWatchコンソールへの
   深リンクがある）。minfree(`ESP.getMinFreeHeap()`、起動後の生涯最小値)は
   他の2つと違い瞬間値ではないので、free_heapの推移だけでは見逃しうるスロー
-  リークも必ず反映される
+  リークも必ず反映される。`HeapMaxAllocBytes`(`ESP.getMaxAllocHeap()`)はIRAMの
+  32bitヒープも数えるので、IRAMに大きな空きがあるとそちらを指す
+- デバイスの`Shindo`が評価したリアルタイム震度のバッチごとの最大を、wireの
+  トレイラー（[wire_format.md](wire_format.md)の`intensity_max`）で送る。ingestが
+  温度と同じ`namazu-device-temp`の項目に相乗りで記録し（書き込み回数は増えない）、
+  デバイス詳細ページにグラフを出す。ライブ画面の概算震度はブラウザが生波形から
+  計算した別物なので、ファームの震度計算が壊れていないかはこちらで見る
 - ボタン長押しでの手動緊急再起動（`flushToSpill()`→`ESP.restart()`、2秒で
   確認画面・5秒で実行）。`uploaderTask`(Core0)が詰まっていても、別コアの
   `loop()`（ボタン読み取り）は生きているため効く

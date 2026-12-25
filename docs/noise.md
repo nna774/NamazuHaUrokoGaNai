@@ -292,6 +292,14 @@
   P到達binの機間相関も背景の約5倍。**弱いprobable(warning)**。遠地弱震で効く低帯域とは逆に、
   近距離の小地震では高めの帯域に信号が残る例（1例のみ。詳細・図:
   [log/2026-11-27-joetsu-m2.4-post-hoc-detection.md](log/2026-11-27-joetsu-m2.4-post-hoc-detection.md)）。
+- **2026-12-18 21:55 北海道東方沖 M7.2 深さ40km（震源距離1022km、最大震度5強）**: 両機でデバイス速報
+  （震度0.8）。標準でSTA/LTA 11.06/14.12、低帯域xyで14.86/17.26と閾値を大きく超え、計測震度も両機
+  同時に0.8まで上がった。**probable detection（good）**。ただしクラウド確定は立たなかった——合成加速度は
+  閾値を合計7〜8秒超えたが、振動しながら閾値をまたぐので連続は最長0.21秒で、継続条件0.3秒に届かなかった。
+  解析中に、サンプルの実効レートが100Hzに足りない（device1 99.03Hz・device2 99.40Hz）せいで、窓の中で
+  2機の時刻が1〜2秒ずれていくことが分かった（[#289](https://github.com/nna774/NamazuHaUrokoGaNai/issues/289)。
+  詳細・図:
+  [log/2026-12-18-hokkaido-toho-oki-m7.2-post-hoc-detection.md](log/2026-12-18-hokkaido-toho-oki-m7.2-post-hoc-detection.md)）。
 
 ## 実務結論
 

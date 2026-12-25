@@ -1,4 +1,6 @@
-"""センサ内蔵温度の DynamoDB 記録・照会。
+"""バッチごとのデバイス状態（センサ内蔵温度・デバイスの震度）の DynamoDB 記録・照会。
+
+テーブル名は温度だけを記録していた頃のまま。DynamoDB はテーブル名を変えられない。
 
 最初はダッシュボードの読み取り側で raw/ のバッチを Range GET して温度トレイラーだけ
 取り出す設計にしていたが、コスト・レイテンシの両面で筋が悪いと分かった（S3 GET は
@@ -34,23 +36,30 @@ def _table():
     return _table_cache
 
 
-def record(device_id: int, batch_start_us: int, raw: int, sensor_type: int) -> None:
-    """1バッチぶんの温度を記録する。
+def record(device_id: int, batch_start_us: int, raw: int | None, sensor_type: int,
+           intensity_max_x10: int | None = None) -> None:
+    """1バッチぶんの温度とデバイスの震度を記録する。無い値は属性ごと省く。
 
     device_id + batch_start_us が同じ書き込みは上書き（バッチの二重送信と同じ理由で冪等）。
     """
-    _table().put_item(Item={
+    item = {
         "device_id": device_id,
         "batch_start_us": batch_start_us,
-        "raw": raw,
         "sensor_type": sensor_type,
         "ttl": int(time.time() + TTL_DAYS * 86400),
-    })
+    }
+    if raw is not None:
+        item["raw"] = raw
+    if intensity_max_x10 is not None:
+        item["intensity_max_x10"] = intensity_max_x10
+    _table().put_item(Item=item)
 
 
 def query_range(device_id: int, start_us: int, end_us: int,
                 max_points: int = 300) -> list[dict]:
-    """[start_us, end_us] の温度を時刻順で返す。多ければ均等に間引く。
+    """[start_us, end_us] の記録を時刻順で返す。多ければ均等に間引く。
+
+    間引く時、震度は間引いた区間の最大に置き換える（揺れのピークを落とさないため）。
 
     15〜30秒に1点なので、24時間でも数千件程度。ページングで全件拾ってから
     間引く（Query自体の回数は窓の長さに依らずほぼ数回で済む）。
@@ -71,5 +80,13 @@ def query_range(device_id: int, start_us: int, end_us: int,
     items.sort(key=lambda it: int(it["batch_start_us"]))
     if len(items) > max_points:
         stride = -(-len(items) // max_points)  # ceil division
-        items = items[::stride]
+        items = [_thin(items[i:i + stride]) for i in range(0, len(items), stride)]
     return items
+
+
+def _thin(group: list[dict]) -> dict:
+    head = dict(group[0])
+    intensities = [int(it["intensity_max_x10"]) for it in group if "intensity_max_x10" in it]
+    if intensities:
+        head["intensity_max_x10"] = max(intensities)
+    return head

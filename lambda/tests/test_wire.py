@@ -75,6 +75,18 @@ def test_v2_temperature_trailer():
     np.testing.assert_array_equal(b.raw, np.array([[1, 2, 3]], dtype=np.int64))
 
 
+def test_intensity_max_trailer_is_signed():
+    data = build_batch(version=2, trailer=tlv(wire.TRAILER_SENSOR_TEMP, struct.pack("<H", 1900))
+                       + tlv(wire.TRAILER_INTENSITY_MAX, struct.pack("<h", -6)))
+    meta = wire.parse(data).meta
+    assert meta.intensity_max_x10 == -6
+    assert meta.sensor_temp_raw == 1900
+
+
+def test_intensity_max_none_without_trailer():
+    assert wire.parse(build_batch()).meta.intensity_max_x10 is None
+
+
 def test_unknown_trailer_type_is_kept_and_skipped():
     """知らない type が来ても len ぶん読み飛ばして次を読めること（TLVの要点）。"""
     data = build_batch(version=2,

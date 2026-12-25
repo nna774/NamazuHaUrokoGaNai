@@ -5,25 +5,44 @@
 #include <cstring>
 #include <utility>
 
-Shindo::Shindo() : compPos_(0), compCount_(0), seen_(0), lastComposite_(0.0f) {
-  std::memset(hist_, 0, sizeof(hist_));
+namespace {
+// volatileにして、コンパイラがmemsetやlsi/ssiへ置き換えないようにする。
+float loadWord(const uint32_t* p) {
+  uint32_t w = *static_cast<const volatile uint32_t*>(p);
+  float f;
+  std::memcpy(&f, &w, sizeof(f));
+  return f;
+}
+
+void storeWord(uint32_t* p, float f) {
+  uint32_t w;
+  std::memcpy(&w, &f, sizeof(w));
+  *static_cast<volatile uint32_t*>(p) = w;
+}
+}  // namespace
+
+Shindo::Shindo(uint32_t* hist, uint32_t* composite)
+    : hist_(hist), composite_(composite), compPos_(0), compCount_(0), seen_(0),
+      lastComposite_(0.0f) {
+  for (int i = 0; i < kHistWords; ++i) storeWord(hist_ + i, 0.0f);
+  for (int i = 0; i < kCompositeWords; ++i) storeWord(composite_ + i, 0.0f);
   std::memset(histPos_, 0, sizeof(histPos_));
-  std::memset(composite_, 0, sizeof(composite_));
 }
 
 float Shindo::firStep(int axis, float sample) {
+  uint32_t* hist = hist_ + axis * kJmaFirNumTaps;
   int pos = histPos_[axis];
-  hist_[axis][pos] = static_cast<int16_t>(std::lround(sample * kGalScale));
-  // y[n] = sum_k taps[k] * x[n-k]。hist_はkGalScale倍のまま積算し、最後に1回だけ割る。
+  storeWord(hist + pos, sample);
+  // y[n] = sum_k taps[k] * x[n-k]
   double acc = 0.0;
   int idx = pos;
   for (int k = 0; k < kJmaFirNumTaps; ++k) {
-    acc += static_cast<double>(kJmaFirTaps[k]) * hist_[axis][idx];
+    acc += static_cast<double>(kJmaFirTaps[k]) * loadWord(hist + idx);
     if (--idx < 0) idx = kJmaFirNumTaps - 1;
   }
   if (++pos >= kJmaFirNumTaps) pos = 0;
   histPos_[axis] = pos;
-  return static_cast<float>(acc / kGalScale);
+  return static_cast<float>(acc);
 }
 
 float Shindo::push(float galX, float galY, float galZ) {
@@ -35,7 +54,7 @@ float Shindo::push(float galX, float galY, float galZ) {
   // ウォームアップ中はフィルタ過渡なので移動窓に入れない。
   ++seen_;
   if (seen_ > kWarmupSamples) {
-    composite_[compPos_] = static_cast<int16_t>(std::lround(comp * kCompositeScale));
+    storeWord(composite_ + compPos_, comp);
     if (++compPos_ >= kWindowSamples) compPos_ = 0;
     if (compCount_ < kWindowSamples) ++compCount_;
   }
@@ -75,7 +94,7 @@ float Shindo::currentIntensity() {
   int size = 0;
   int n = compCount_;
   for (int i = 0; i < n; ++i) {
-    float v = static_cast<float>(composite_[i]) / kCompositeScale;
+    float v = loadWord(composite_ + i);
     if (size < kExceedSamples) {
       heap[size++] = v;
       if (size == kExceedSamples) {
