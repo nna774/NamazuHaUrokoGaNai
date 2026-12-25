@@ -26,6 +26,7 @@
 #endif
 
 #include "Batch.h"
+#include "BoxAverager.h"
 #include "CoredumpQueue.h"
 #include "DeviceIdentity.h"
 #include "Display.h"
@@ -379,39 +380,61 @@ static void samplingTask(void*) {
   uint32_t sBatchAllocFailCount = 0;
   uint32_t sBatchAllocLastLogMs = 0;
 
-  // オーバーサンプリング用アキュムレータ
-  int32_t accX = 0, accY = 0, accZ = 0;
-  int oversampleCount = 0;
+  // 読んだ時刻で10msの箱に振り分けて平均する（#289）。2秒未満の停止は直前の値で埋め、
+  // 時刻の格子を保つ。lambda/common/store.py の BATCH_GAP_TOLERANCE_US 未満の隙間は
+  // 読む側で詰められるので、そこまでは埋めておかないと時刻がずれる。
+  BoxAverager box(kSamplePeriodUs, 2 * kSampleRateHz);
+#ifndef NAMZ_SENSOR_TEST
+  uint32_t batchReads = 0;
+  uint32_t batchFilled = 0;
 
-  for (;;) {
-    // タイマー通知待ち（読み周期 = 出力周期/kOversample）
-    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-    esp_task_wdt_reset();
+  auto shipBatch = [&]() {
+    if (!std::isnan(batchIntensityMax)) {
+      int16_t i10 = static_cast<int16_t>(std::lround(batchIntensityMax * 10.0f));
+      namzwire::addTrailer(*cur, kTrailerIntensityMax, &i10, sizeof(i10));
+    }
+    batchIntensityMax = NAN;
+    Serial.printf("[sampling] batch: samples=%u reads=%u filled=%u\n",
+                  (unsigned)cur->recordCount(), (unsigned)batchReads, (unsigned)batchFilled);
+    batchReads = 0;
+    batchFilled = 0;
+    // ヘッダはここで書く。sample_count が確定するのが「積み終えた後」だから。
+    // Batch はワイヤ形式を知らないので、この一手だけがNAMZ形式を作っている。
+    namzwire::fillHeader(*cur, gSensor.sensorType(), gSensor.scaleMgPerLsb(),
+                         kSampleRateHz, gIdentity.deviceId);
+    if (xQueueSend(gBatchQueue, &cur, 0) != pdTRUE) {
+      // 送信タスクが詰まっている: uploaderに直接渡す代わりに破棄回避のため待たない。
+      // batchQueueは十分な深さを持たせている前提。溢れたら最古を諦める。
+      // XXX(2026-08-10 診断用・恒久化するなら整理すること): この経路は
+      // Uploaderへ一度も渡らないままバッチを握りつぶすため、droppedCount()
+      // にもカウントされずログも一切無い、完全にサイレントな喪失経路だった。
+      // newBatch stuck診断と同じ調査(internetを断って再現)の一環で、
+      // 実際に踏まれているか確認するためログを足す。
+      Serial.printf(
+          "[sampling] gBatchQueue full, dropping oldest queued batch "
+          "(uploaderTask stuck too long?)\n");
+      Batch* dropped = nullptr;
+      if (xQueueReceive(gBatchQueue, &dropped, 0) == pdTRUE) delete dropped;
+      xQueueSend(gBatchQueue, &cur, 0);
+    }
+    cur = nullptr;
+  };
+#endif
 
-    AccelSample rd;
-    if (!gSensor.read(rd)) continue;
-    accX += rd.x;
-    accY += rd.y;
-    accZ += rd.z;
-    if (++oversampleCount < (int)kOversample) continue;  // まだ蓄積中
-
-    // kOversample 個たまった → 平均して1サンプル(100Hz)を出力
-    AccelSample raw{accX / (int32_t)kOversample,
-                    accY / (int32_t)kOversample,
-                    accZ / (int32_t)kOversample};
-    accX = accY = accZ = 0;
-    oversampleCount = 0;
-    uint64_t ts = timesync::nowUs();
+  auto onSample = [&](const BoxAverager::Output& o) {
+    AccelSample raw{o.x, o.y, o.z};
+    // 箱の終端の壁時計。箱が閉じたことは次の箱の最初の読みで知るので、その分さかのぼる。
+    uint64_t ts = timesync::nowUs() - static_cast<uint64_t>(esp_timer_get_time() - o.endUs);
 
 #ifdef NAMZ_SENSOR_TEST
     // Phase1: 平均後の100Hzサンプル(LSB)を出す
     Serial.printf("%llu,%d,%d,%d\n", (unsigned long long)ts,
                   (int)raw.x, (int)raw.y, (int)raw.z);
-    continue;
+    return;
 #else
     // NTP同期前はタイムスタンプが無効(1970年)になるのでサンプルを捨てる。
     // 起動直後の数秒ぶんを失うだけで、24/365運用では無視できる。
-    if (!timesync::isSynced()) continue;
+    if (!timesync::isSynced()) return;
 
     // --- バッチ蓄積 ---
     if (cur == nullptr) {
@@ -445,33 +468,7 @@ static void samplingTask(void*) {
     }
     if (cur) {
       namzwire::addSample(*cur, raw.x, raw.y, raw.z);
-      if (cur->isFull()) {
-        if (!std::isnan(batchIntensityMax)) {
-          int16_t i10 = static_cast<int16_t>(std::lround(batchIntensityMax * 10.0f));
-          namzwire::addTrailer(*cur, kTrailerIntensityMax, &i10, sizeof(i10));
-        }
-        batchIntensityMax = NAN;
-        // ヘッダはここで書く。sample_count が確定するのが「積み終えた後」だから。
-        // Batch はワイヤ形式を知らないので、この一手だけがNAMZ形式を作っている。
-        namzwire::fillHeader(*cur, gSensor.sensorType(), gSensor.scaleMgPerLsb(),
-                             kSampleRateHz, gIdentity.deviceId);
-        if (xQueueSend(gBatchQueue, &cur, 0) != pdTRUE) {
-          // 送信タスクが詰まっている: uploaderに直接渡す代わりに破棄回避のため待たない。
-          // batchQueueは十分な深さを持たせている前提。溢れたら最古を諦める。
-          // XXX(2026-08-10 診断用・恒久化するなら整理すること): この経路は
-          // Uploaderへ一度も渡らないままバッチを握りつぶすため、droppedCount()
-          // にもカウントされずログも一切無い、完全にサイレントな喪失経路だった。
-          // newBatch stuck診断と同じ調査(internetを断って再現)の一環で、
-          // 実際に踏まれているか確認するためログを足す。
-          Serial.printf(
-              "[sampling] gBatchQueue full, dropping oldest queued batch "
-              "(uploaderTask stuck too long?)\n");
-          Batch* dropped = nullptr;
-          if (xQueueReceive(gBatchQueue, &dropped, 0) == pdTRUE) delete dropped;
-          xQueueSend(gBatchQueue, &cur, 0);
-        }
-        cur = nullptr;
-      }
+      if (cur->isFull()) shipBatch();
     }
 
     // --- リアルタイム震度 & 検知 ---
@@ -507,6 +504,27 @@ static void samplingTask(void*) {
       }
     }
 #endif
+  };
+
+  for (;;) {
+    // タイマー通知待ち（読み周期 = 出力周期/kOversample）
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    esp_task_wdt_reset();
+
+    AccelSample rd;
+    if (!gSensor.read(rd)) continue;
+    box.push(esp_timer_get_time(), rd.x, rd.y, rd.z, [&](const BoxAverager::Output& o) {
+#ifndef NAMZ_SENSOR_TEST
+      // 格子が途切れたら、途切れる前のサンプルだけでバッチを閉じる。
+      if (o.gapBefore && cur) shipBatch();
+      if (o.filled) {
+        ++batchFilled;
+      } else {
+        batchReads += o.reads;
+      }
+#endif
+      onSample(o);
+    });
   }
 }
 
