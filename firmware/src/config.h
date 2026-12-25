@@ -82,14 +82,21 @@ static constexpr float kAlertCooldownSeconds = 30.0f;
 // 内部で使っておりピンヘッダに出ていないため、出力可能な空きピンへ割り当てる。
 // (36/37/38/39 は入力専用なので SCK/MOSI/CS には使えない)
 // 無印 WROOM-32 DevKit を使う場合は 18/19/23/5 に戻してよい。
+#ifdef NAMZ_SENSOR_LSM6DSO
+// 展示機はブレッドボードに短いジャンパだけで組む。センサ基板のピンの並びに合わせ、
+// 配線が交差しない T-Display 左列の GPIO を使う。
+static constexpr int kPinSck = 13;
+static constexpr int kPinMiso = 22;
+static constexpr int kPinMosi = 17;
+#else
 static constexpr int kPinSck = 25;
 static constexpr int kPinMiso = 27;
 static constexpr int kPinMosi = 26;
+#endif
 static constexpr int kPinCsIis3dhhc = 33;
 // ADXL355 は別CSにしておく。比較フェーズで同じバスに両方ぶら下げても衝突しない。
 static constexpr int kPinCsAdxl355 = 32;
-// LSM6DSO は単独の機体にしか載せないので、1号機(IIS3DHHC)と同じ配線にする。
-static constexpr int kPinCsLsm6dso = 33;
+static constexpr int kPinCsLsm6dso = 21;
 static constexpr uint32_t kSpiClockHz = 8000000;  // 8MHz（ADXL355の上限10MHzにも収まる）
 
 // --- ボタン（TTGO T-Display 左ボタン=GPIO0。押すと画面反転）---
