@@ -32,7 +32,7 @@ import boto3
 
 from batch_uplink import devices, notify
 
-from common import event_backfill, ota_watch, quake_scan, watchdog_mute
+from common import demo_mode, event_backfill, ota_watch, quake_scan, watchdog_mute
 
 s3 = boto3.client("s3")
 BUCKET = os.environ["NAMZ_BUCKET"]
@@ -110,6 +110,8 @@ def handler(event, context):
         if watchdog_mute.is_muted(item):
             # 退役・試験機など監視対象外（tools/mute_device.py）。実際に送信が
             # 来ればingestが自動でunmuteするので、ここでは何も評価しない。
+            continue
+        if demo_mode.is_demo(item):
             continue
         did = int(item.get("device_id", 0))
         last = int(item.get("last_ingest_at_us", 0))

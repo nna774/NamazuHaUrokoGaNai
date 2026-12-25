@@ -17,7 +17,7 @@ import boto3
 
 from batch_uplink import notify
 
-from common import detect_core, event_backfill, events, imagehost, quicklook, s3util, store, wire
+from common import demo_mode, detect_core, event_backfill, events, imagehost, quicklook, s3util, store, wire
 from jismo.rounding import intensity_scale, scale_ordinal
 
 s3 = boto3.client("s3")
@@ -78,13 +78,16 @@ def _process(key: str):
 def _confirm(device_id: int, det: detect_core.Detection):
     """持続的な揺れ = クラウド確定報。波形保存 + DynamoDB + 通知。"""
     # 先にセッションへ記録して確定した event_id を得る（マージ後のidを使う）。
+    demo = demo_mode.is_demo_device(device_id)
     eid, _ = events.record_cloud_detection(
-        device_id, det.onset_us, det.max_intensity, det.peak_gal)
+        device_id, det.onset_us, det.max_intensity, det.peak_gal, artificial=demo)
     prefix = f"{s3util.EVENTS_PREFIX}/{eid}/"
     event_backfill.copy_event_waveforms(s3, BUCKET, eid, det.onset_us, device_id)
     event_backfill.put_meta(s3, BUCKET, eid, device_id, det.onset_us,
                             det.max_intensity, det.peak_gal, det.a0)
     events.set_waveform_prefix(eid, prefix)
+    if demo:
+        return
 
     # 通知はセッションの確定震度(FFT)が「新しい上位クラス」に達し、かつ l 以上の時。
     # 弱く始まって強くなるイベントでも、クラスが上がるたびに追従通知する。

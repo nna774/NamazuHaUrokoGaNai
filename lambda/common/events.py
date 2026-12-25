@@ -105,7 +105,7 @@ def effective_intensity(item: dict) -> float:
 
 def _record(device_id, onset_us, intensity, peak_gal,
             device_prompt=False, cloud_confirmed=False, waveform_prefix=None,
-            confirmed_intensity=None):
+            confirmed_intensity=None, artificial=False):
     """イベントを作成/延長（get→merge→put）。(event_id, 直前のitem or None) を返す。
 
     単一デバイス・低頻度運用では並行更新はまず起きないため、条件付き更新でなく
@@ -142,23 +142,27 @@ def _record(device_id, onset_us, intensity, peak_gal,
         item["confirmed_intensity"] = max(
             Decimal(str(confirmed_intensity)),
             Decimal(str(item.get("confirmed_intensity", 0))))
+    if artificial:
+        item["artificial"] = True
 
     tbl.put_item(Item=item)
     _advance_pointer(device_id, item, latest)
     return eid, prev
 
 
-def record_device_prompt(device_id, onset_us, intensity, peak_gal):
+def record_device_prompt(device_id, onset_us, intensity, peak_gal, artificial=False):
     """デバイス速報を記録。(event_id, is_new_session) を返す。"""
-    eid, prev = _record(device_id, onset_us, intensity, peak_gal, device_prompt=True)
+    eid, prev = _record(device_id, onset_us, intensity, peak_gal, device_prompt=True,
+                        artificial=artificial)
     return eid, prev is None
 
 
-def record_cloud_detection(device_id, onset_us, intensity, peak_gal, waveform_prefix=None):
+def record_cloud_detection(device_id, onset_us, intensity, peak_gal, waveform_prefix=None,
+                           artificial=False):
     """クラウド確定報を記録。(event_id, newly_confirmed) を返す。intensityはFFTの権威値。"""
     eid, prev = _record(device_id, onset_us, intensity, peak_gal,
                         cloud_confirmed=True, waveform_prefix=waveform_prefix,
-                        confirmed_intensity=intensity)
+                        confirmed_intensity=intensity, artificial=artificial)
     newly_confirmed = not (prev and prev.get("cloud_confirmed"))
     return eid, newly_confirmed
 

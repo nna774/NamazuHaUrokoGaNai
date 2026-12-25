@@ -23,7 +23,7 @@ import numpy as np
 
 from batch_uplink import devices
 
-from common import device_temp, events, metrics, s3util, store, watchdog_mute, wire
+from common import demo_mode, device_temp, events, metrics, s3util, store, watchdog_mute, wire
 from jismo.rounding import intensity_scale
 
 s3 = boto3.client("s3")
@@ -300,6 +300,8 @@ def _device_view(item: dict, now_us: int) -> dict:
         # 立っている間はonlineの真偽に関わらずダッシュボードは「監視停止」を表示する
         # （試験機の再送スパム対策で意図的に黙らせている状態と、本当の欠測を区別する）。
         "watchdog_muted": watchdog_mute.is_muted(item),
+        # 展示用のデモ機(tools/demo_device.py、lambda/common/demo_mode.py)。
+        "demo_mode": demo_mode.is_demo(item),
         # pull型OTA(docs/ota.md §2)。手元のtools/request_ota.pyが立てる更新許可。
         # 実際のトリガーはバッチ送信レスポンスヘッダ(X-Namz-Ota-Version)経由で
         # デバイスに伝わる。ここはダッシュボード表示用の参照値。

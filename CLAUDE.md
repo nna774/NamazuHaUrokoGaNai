@@ -113,6 +113,9 @@
     落ちている間は `NAMZ_OFFLINE_RENOTIFY_S`(既定1日)ごとに再送、受信再開で復帰通知。
     欠測状態(`offline_notified_at_us`)は watchdog だけが書き、ingestの受信系フィールドとは
     互いに素なのでUpdateItemで分ければ競合しない。状態遷移は `devices.evaluate()` に集約。
+- **デモ機**（`namazu-devices` の `demo_mode`、[lambda/common/demo_mode.py](lambda/common/demo_mode.py)）は
+  イベントを最初から `artificial` で記録し、速報・確定報・欠測の通知を出さない。操作は
+  `tools/demo_device.py`。受信しても自動では解除されないので、観測に戻す時は `off` が要る。
 - **波形を組み立てる時は必ず device_id で絞る**（`lambda/common/store.py`）。raw のキーは
   `raw/.../<device>-<startus>.bin` なので、絞らずに列挙して `sort()` すると**デバイス番号が
   先に効き**、時系列に見えて「1号機の全部→2号機の全部」の順に並ぶ。これを連結すると

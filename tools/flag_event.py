@@ -70,7 +70,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lambda"))  # co
 import awsenv  # noqa: E402
 from common.events import VERDICTS, is_pointer  # noqa: E402  判定の語彙は events.py を単一の出所にする
 
-EVENT_ID_RE = re.compile(r"\d{4}-\d{1,16}")
+# device_id は4桁ゼロ埋めだが、テスト機・展示機は uint32 上限付近(10桁)を使う。
+EVENT_ID_RE = re.compile(r"\d{4,10}-\d{1,16}")
 
 
 def _table(name: str):
