@@ -19,8 +19,8 @@ import boto3
 
 from batch_uplink import auth, devices, notify
 
-from common import (device_meta, device_temp, dynamo_update, events, metrics, ota_watch,
-                     s3util, watchdog_mute, wire)
+from common import (demo_mode, device_meta, device_temp, dynamo_update, events, metrics,
+                     ota_watch, s3util, watchdog_mute, wire)
 from jismo.rounding import scale_ordinal
 
 s3 = boto3.client("s3")
@@ -204,7 +204,10 @@ def _handle_alert(raw: bytes, auth_device: str):
     intensity = float(msg["realtime_intensity"])
     peak = float(msg["peak_gal"])
 
-    eid, _ = events.record_device_prompt(device_id, onset_us, intensity, peak)
+    demo = demo_mode.is_demo_device(device_id)
+    eid, _ = events.record_device_prompt(device_id, onset_us, intensity, peak, artificial=demo)
+    if demo:
+        return _resp(200, "alert ok")
     # イベントは常に記録。通知はセッションの最大震度が「新しい上位クラス」に達し、
     # かつ k 以上の時（弱→強のエスカレーションに追従）。
     item = events.get_event(eid) or {}

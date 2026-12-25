@@ -1261,10 +1261,17 @@ function fmtLastIngestCell(us, ageS) {
 // 灰色「監視停止」を優先表示する（試験機を意図的に黙らせている状態と、対処が
 // 要る本当の欠測とを取り違えないため。tools/mute_device.py参照）。
 function deviceStatusHtml(d) {
-  if (d.watchdog_muted) return '<span class="status-muted">● 監視停止</span>';
-  return d.online
+  const demo = d.demo_mode ? '<span class="badge badge-art">デモ機</span>' : '';
+  if (d.watchdog_muted) return '<span class="status-muted">● 監視停止</span>' + demo;
+  if (d.demo_mode && !d.online) return '<span class="status-muted">● 停止中</span>' + demo;
+  return (d.online
     ? '<span class="status-ok">● オンライン</span>'
-    : '<span class="status-ng">● 欠測</span>';
+    : '<span class="status-ng">● 欠測</span>') + demo;
+}
+
+// 途絶えていても対処が要らない機体か（監視停止中、または電源を切ったデモ機）。
+function isSilencedDevice(d) {
+  return d.watchdog_muted || (d.demo_mode && !d.online);
 }
 
 async function refreshDevices() {
@@ -1283,7 +1290,7 @@ async function refreshDevices() {
       // 監視停止中は行全体を薄くする（イベント一覧の非該当/人工地震と同じ扱い）。
       // 最終受信・鮮度の警告値も、意図的に黙らせている間は対処が要る情報では
       // ないので背景色を出さない。
-      if (d.watchdog_muted) tr.style.opacity = '0.45';
+      if (isSilencedDevice(d)) tr.style.opacity = '0.45';
       const id = String(d.device_id).padStart(4, '0');
       const restartBadge = d.pending_restart_requested_at_us
         ? ' <span class="badge badge-restart">再起動要求</span>'
@@ -1298,8 +1305,8 @@ async function refreshDevices() {
           : `<span class="warn-hi">→ ${d.pending_ota_version}</span>`;
       }
       tr.innerHTML = `<td>${id}</td><td>${st}</td>`
-        + `<td${d.watchdog_muted ? '' : warnBg(d.age_s, offlineAt)}>${last}</td>`
-        + `<td${d.watchdog_muted ? '' : warnBg(d.lag_s, lagAt)}>${fmtAgo(d.lag_s)}遅れ</td>`
+        + `<td${isSilencedDevice(d) ? '' : warnBg(d.age_s, offlineAt)}>${last}</td>`
+        + `<td${isSilencedDevice(d) ? '' : warnBg(d.lag_s, lagAt)}>${fmtAgo(d.lag_s)}遅れ</td>`
         + `<td class="col-batches">${d.batches_total ?? 0}</td>`
         + `<td class="col-fw">${fwVersion}</td>`
         + `<td>${d.uptime_s != null ? fmtAgo(d.uptime_s) : '—'}</td>`
@@ -1307,12 +1314,14 @@ async function refreshDevices() {
       tbody.appendChild(tr);
     }
     const n = (data.devices || []).length;
-    // 監視停止中は「欠測」に数えない（意図的に黙らせているだけで対処は不要なため）。
-    const off = (data.devices || []).filter(d => !d.online && !d.watchdog_muted).length;
+    // 監視停止中・停止中のデモ機は「欠測」に数えない（対処が不要なため）。
+    const off = (data.devices || []).filter(d => !d.online && !isSilencedDevice(d)).length;
     const muted = (data.devices || []).filter(d => d.watchdog_muted).length;
+    const demoOff = (data.devices || []).filter(d => isSilencedDevice(d) && !d.watchdog_muted).length;
     const parts = [];
     if (off) parts.push(`欠測 ${off} 台`);
     if (muted) parts.push(`監視停止 ${muted} 台`);
+    if (demoOff) parts.push(`停止中のデモ機 ${demoOff} 台`);
     status.textContent = n
       ? `${n} 台` + (parts.length ? `・${parts.join('・')}` : '・全台オンライン')
       : 'まだ受信したデバイスがない';

@@ -275,3 +275,10 @@ def test_device_view_orientation_calibration_none_when_not_yet_calibrated(monkey
     assert '"tilt_deg": null' in body
     assert '"azimuth_deg": null' in body
     assert '"calibration_ref_device": null' in body
+
+
+@pytest.mark.parametrize("item, expected", [({"demo_mode": True}, True), ({}, False)])
+def test_device_view_reports_demo_mode(monkeypatch, item, expected):
+    monkeypatch.setattr(api.devices, "get_device", lambda did: {"device_id": did, **item})
+    resp = api._device(2)
+    assert json.loads(resp["body"])["device"]["demo_mode"] is expected

@@ -108,6 +108,21 @@ aws cloudfront create-invalidation \
   --paths '/event?id=0001-59462454' '/event?id=0002-59462111'
 ```
 
+## 展示用のデモ機（`demo_device.py`）
+
+人が揺することを前提に動かす機体は、デモ機にしておく。
+
+```bash
+export NAMZ_DEVICES_TABLE=namazu-devices
+python demo_device.py on 4294967294     # 展示の前
+python demo_device.py off 4294967294    # 観測に戻す時
+python demo_device.py list
+```
+
+デモ機のイベントは最初から人工地震として記録され、速報・確定報・欠測の Slack 通知が出ない。
+受信・検知・波形保存は通常どおり動く。コアダンプの回収通知だけは残してある。
+`mute_device.py` の mute と違い、バッチを受信しても解除されない。
+
 ## イベントのメモ・手動昇格（`flag_event.py note` / `promote_event.py`）
 
 どのイベントにも自由記述メモ（`note`）を付けられる。
