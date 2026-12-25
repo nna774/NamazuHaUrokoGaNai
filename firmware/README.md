@@ -169,6 +169,18 @@ TTGO T-Display 系ボード（ESP32 + 内蔵ST7789 TFT）向けの割り当て�
 | VDD  | 3V3    | VDD |
 | GND  | GND    | GND |
 
+展示機（`[env:lsm6dso]`）だけは別の割り当て。ブレッドボード上で配線が交差しないよう、
+T-Display の左列に寄せてある。
+
+| 信号 | ESP32 | LSM6DSO 基板 |
+|------|-------|----------|
+| SCK  | GPIO13 | SCL |
+| MISO | GPIO22 | SDO |
+| MOSI | GPIO17 | SDA |
+| CS   | GPIO21 | CS |
+| VDD  | 3V3    | VDD |
+| GND  | GND    | GND |
+
 ピンは `src/config.h` で変更可。無印 WROOM-32 DevKit なら 18/19/23/5 に戻してよい。
 （36/37/38/39 は入力専用なので SCK/MOSI/CS には使えない点に注意）
 
