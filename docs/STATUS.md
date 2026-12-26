@@ -186,7 +186,8 @@ aws cloudfront create-invalidation --distribution-id E3C0AH1VAIC46E --paths '/ap
 - [x] 展示用の「デモ機」属性: `namazu-devices` の `demo_mode`。立っている間はイベントを
       最初から人工地震として記録し、速報・確定報・欠測のSlack通知を出さない。
       `tools/demo_device.py on/off/list` で操作し、muteと違って受信しても解除されない
-      （[docs/log/2026-12-26-demo-mode.md](log/2026-12-26-demo-mode.md)）。**未デプロイ**
+      （[docs/log/2026-12-26-demo-mode.md](log/2026-12-26-demo-mode.md)）。
+      **デプロイ済み・展示機で実機確認済み**
 - [x] OTA更新（詳細は [ota.md](ota.md)）: **HTTPSプル型で実装済み・device1/2両機とも
       NVS化＋実機でのpull型OTA成功確認済み**
       （[ota.md §2](ota.md#2-採用した方式-httpsプル型外出先からの更新無人運用向け)）。
