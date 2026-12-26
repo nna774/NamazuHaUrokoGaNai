@@ -13,6 +13,7 @@
 # 使い方:
 #   tools/publish_ota.sh esp32dev   # IIS3DHHC機向け
 #   tools/publish_ota.sh adxl355    # ADXL355機向け
+#   tools/publish_ota.sh lsm6dso    # 展示機(LSM6DSO)向け
 #   tools/publish_ota.sh piezo      # ピエゾ実験機(device3)向け
 #   tools/publish_ota.sh esp32dev --allow-dirty   # 未コミットの変更があっても公開する
 #
@@ -25,7 +26,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 FIRMWARE_DIR="$ROOT/firmware"
 
 usage() {
-  echo "usage: $0 <esp32dev|adxl355|piezo> [--allow-dirty]" >&2
+  echo "usage: $0 <esp32dev|adxl355|lsm6dso|piezo> [--allow-dirty]" >&2
   exit 1
 }
 
@@ -40,7 +41,7 @@ for arg in "$@"; do
   esac
 done
 case "$OTA_ENV" in
-  esp32dev|adxl355|piezo) ;;
+  esp32dev|adxl355|lsm6dso|piezo) ;;
   *) usage ;;
 esac
 
