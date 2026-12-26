@@ -72,7 +72,12 @@ static constexpr uint32_t kCoredumpTotalBudgetMs = 30000;
 
 // --- リアルタイム検知 ---
 // リアルタイム震度がこの値以上の状態が kAlertHoldSeconds 続いたらデバイス速報を出す。
+#ifdef NAMZ_SENSOR_LSM6DSO
+// センサのノイズだけで震度0.6弱まで出るので、0.5では静置中も速報が出る（docs/noise.md）。
+static constexpr float kAlertIntensity = 1.0f;
+#else
 static constexpr float kAlertIntensity = 0.5f;
+#endif
 static constexpr float kAlertHoldSeconds = 2.0f;
 // 同一イベントの再通知を抑制するクールダウン。
 static constexpr float kAlertCooldownSeconds = 30.0f;

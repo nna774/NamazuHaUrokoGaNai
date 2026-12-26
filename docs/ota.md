@@ -32,7 +32,7 @@ untrackedファイルを一切引き継がないので、`--allow-dirty`無し�
 git status --short   # 何も出なければOK
 
 # 2. ビルド・S3公開（gitの短縮hashがそのまま配布バージョンになる）
-tools/publish_ota.sh esp32dev   # 1号機(IIS3DHHC)向け。2号機(ADXL355)なら adxl355、3号機(ピエゾ)なら piezo
+tools/publish_ota.sh esp32dev   # 1号機(IIS3DHHC)向け。2号機(ADXL355)なら adxl355、3号機(ピエゾ)なら piezo、展示機なら lsm6dso
 #   最後に「python tools/request_ota.py request <device_id> <version>」が出力される
 
 # 3. 対象デバイスに許可を出す(device_idはtools/devices.json参照。1号機=1・2号機=2・3号機=3)
