@@ -39,3 +39,10 @@ g++ -std=gnu++17 -Wall -Wextra -Werror \
   "$HERE/test_tls_mem_pool.cpp" "$LIB/TlsMemPool/TlsMemPoolCore.cpp"
 
 "$OUT/test_tls_mem_pool"
+
+g++ -std=gnu++17 -Wall -Wextra -Werror \
+  -I "$LIB/BoxAverager" \
+  -o "$OUT/test_box_averager" \
+  "$HERE/test_box_averager.cpp"
+
+"$OUT/test_box_averager"

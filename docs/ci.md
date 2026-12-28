@@ -54,7 +54,7 @@ doc-link-check --root CLAUDE.md --root AGENTS.md --root README.md --ignore-missi
 
 ## firmware-host-test
 
-**何を検査しているか**: `firmware/test/run.sh`（`Batch`/`NamzWire`/`TlsMemPoolCore`の
+**何を検査しているか**: `firmware/test/run.sh`（`Batch`/`NamzWire`/`TlsMemPoolCore`/`BoxAverager`の
 ホスト側テスト、[firmware/README.md](../firmware/README.md#テストtest)参照）をそのまま走らせる。
 実機もPlatformIOもESP32ツールチェーンも不要——`run.sh`が要る`batch-uplink`の実体は、
 PlatformIOを介さず`[env:esp32dev]`がpinしているタグを直接`git clone`して用意する

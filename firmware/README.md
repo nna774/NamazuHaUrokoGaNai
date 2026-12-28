@@ -47,6 +47,8 @@ firmware/test/run.sh
 `test_batch_bytes.cpp` は **`Batch` を一般化する前の実装から採取した実出力**を golden に
 持っている。送出バイト列が1バイトも変わっていないことを、焼かずに確かめるためのもの。
 
+`test_box_averager.cpp` は、読みを取りこぼしても出力が経過時間どおりの数だけ出ることを確かめる。
+
 `lib/Shindo/JmaFirTaps.h` は生成物。係数を変えたら:
 
 ```bash
